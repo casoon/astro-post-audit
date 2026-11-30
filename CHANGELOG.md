@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **robots.txt:** checks use `web-checks` 0.10 (was 0.9). Fetches triggered by a user's request (`ChatGPT-User`, `Claude-User`, `Perplexity-User`, `DuckAssistBot`, `MistralAI-User`) no longer count as citation bots, so blocking them no longer reports `robots-txt/ai-citation-bot-blocked`. Web archives (`ia_archiver`, `archive.org_bot`) are a class of their own.
+
 ## [0.11.0] - 2026-11-28
 
 ### Breaking
