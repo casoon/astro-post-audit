@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Error pages:** new opt-in `rules.error_pages` module checks the root `404.html` of the build output: `error-pages/404-missing`, `404-sparse`, `404-not-noindex`, `404-in-sitemap` and `404-not-wired` (Wrangler `assets.not_found_handling`). The file is read from the output directly, so `filters.exclude: ['404.html']` does not hide it (#132).
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.22.1).

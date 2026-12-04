@@ -475,6 +475,28 @@
                     },
                     "type": "object"
                 },
+                "error_pages": {
+                    "additionalProperties": false,
+                    "description": "Checks that the build ships a usable root `404.html`. Reads the file from\nthe output directly, so `filters.exclude` does not hide it. The project\nroot is passed automatically to read the Wrangler config.",
+                    "properties": {
+                        "enabled": {
+                            "default": false,
+                            "description": "Enable error page checks.",
+                            "type": "boolean"
+                        },
+                        "min_links": {
+                            "default": 1,
+                            "description": "Report a 404.html with fewer internal links.",
+                            "type": "number"
+                        },
+                        "min_words": {
+                            "default": 30,
+                            "description": "Report a 404.html with fewer words.",
+                            "type": "number"
+                        }
+                    },
+                    "type": "object"
+                },
                 "external_links": {
                     "additionalProperties": false,
                     "description": "External link checking (HEAD requests to verify URLs return 2xx).",
