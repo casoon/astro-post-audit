@@ -57,7 +57,7 @@ const alternates = [
 >
   <Hero
     lang="de"
-    title="Prüfen, was wirklich ausgeliefert wird."
+    title={'SEO-, Link- und Barrierefreiheits\u00ADprüfung für Astro-Builds'}
     lead="astro-post-audit läuft nach jedem astro build und prüft die fertige dist/-Ausgabe: SEO-Signale, defekte interne Links und WCAG-Heuristiken. Statische Analyse in einem Rust-Binary, ohne Browser und ohne Netzwerkzugriffe, solange Sie die Prüfung externer Links nicht einschalten."
   >
     <Install
@@ -100,7 +100,7 @@ const alternates = [
     heading="Was es leistet"
     items={[
       {
-        title: 'Prüft die Ausgabe, nicht den Quellcode',
+        title: 'Liest die erzeugten Dateien',
         body: 'Canonicals, Sitemap, robots.txt, hreflang, Open Graph und JSON-LD werden aus den erzeugten Dateien gelesen. Das Audit sieht also genau das, was Suchmaschinen und Besucher bekommen.',
       },
       {
