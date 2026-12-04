@@ -31,24 +31,33 @@ variant URL dilution, duplicate canonical clusters), `render_blocking` (sync hea
 missing preconnect), `privacy_security` (third-party inventory, SRI, CSP readiness, consent
 signals) and `structured_data_graph` (cross-page JSON-LD entity conflicts).
 
+## Modules on by default
+
+These modules are deterministic, need no network and stay silent when their input is absent. Turn one off with `enabled: false`.
+
+| Module | Switch | Looks at |
+| --- | --- | --- |
+| HTML5 conformance | `rules.html_validation.enabled` | Content model, parser, ARIA, attributes, tables, offline |
+| Redirects | `rules.redirects.enabled` | Meta-refresh chains and loops, links to redirect pages |
+| View Transitions | `rules.view_transitions.enabled` | Duplicate `transition:name`, external-link reload hints |
+| Error pages | `rules.error_pages.enabled` | Root `404.html` present, not sparse, `noindex`, not in the sitemap, served by the Wrangler `not_found_handling` setting; read from the output, so `filters.exclude` does not hide it |
+
+Every build prints one line with the optional modules that are off. Set `debug: true` for the resolved config.
+
 ## Opt-in modules
 
 | Module | Enable with | Looks at |
 | --- | --- | --- |
-| HTML5 conformance | `rules.html_validation.enabled` | Content model, parser, ARIA, attributes, tables, offline |
 | External links | `rules.external_links.enabled` | HEAD requests for 2xx, with domain filter and concurrency limit |
 | Asset cache | `rules.asset_cache.enabled` | `_headers` Cache-Control rules vs. asset directories (Cloudflare/Netlify format) |
-| Redirects | `rules.redirects.enabled` | Meta-refresh chains and loops, links to redirect pages |
 | JS weight | `rules.js_bloat.enabled` | Local client JavaScript per route |
 | Fonts | `rules.fonts.enabled` | Font-loading hints |
 | CSS architecture | `rules.css_architecture.enabled` | CSS per route against a limit, median-based outliers |
 | Content sync | `rules.content_sync.enabled` | `src/content/` items without a generated page |
-| Error pages | `rules.error_pages.enabled` | Root `404.html` present, not sparse, `noindex`, not in the sitemap, served by the Wrangler `not_found_handling` setting; read from the output, so `filters.exclude` does not hide it |
 | Source analysis | `rules.source_analysis.enabled` | Static Astro/Tailwind class inventory, duplicate signatures, conflicting utilities, oversized components |
 | AI visibility | `aiVisibility: true` | Word count, `lang`, citability, semantic sections, AI bot policy, `llms.txt` links |
 | UX heuristics | `uxHeuristics: true` | Calls to action, generic link text, trust signals, link and interactive density |
 | Content style | `contentStyle: true` or `preset: 'editorial'` | Recurring "reads like AI" patterns in German and English |
-| View Transitions | `rules.view_transitions.enabled` | Duplicate `transition:name`, external-link reload hints |
 | C2PA | `rules.c2pa.enabled` | Embedded Content Credentials in JPEG, PNG and WebP |
 | GDPR | `rules.privacy_security.gdpr` | Google Fonts, YouTube and Maps embeds, public CDNs, external images |
 

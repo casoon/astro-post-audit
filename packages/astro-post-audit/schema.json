@@ -497,7 +497,7 @@
                     "description": "Checks that the build ships a usable root `404.html`. Reads the file from\nthe output directly, so `filters.exclude` does not hide it. The project\nroot is passed automatically to read the Wrangler config.",
                     "properties": {
                         "enabled": {
-                            "default": false,
+                            "default": true,
                             "description": "Enable error page checks.",
                             "type": "boolean"
                         },
@@ -708,8 +708,8 @@
                             "type": "boolean"
                         },
                         "enabled": {
-                            "default": false,
-                            "description": "Report HTML5 conformance findings (tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity).",
+                            "default": true,
+                            "description": "Report HTML5 conformance findings (tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). Set `enabled: false` to turn it off.",
                             "type": "boolean"
                         },
                         "max_per_page": {
@@ -933,7 +933,7 @@
                     "description": "Static meta-refresh redirect analysis (links to redirects, chains, loops).",
                     "properties": {
                         "enabled": {
-                            "default": false,
+                            "default": true,
                             "description": "Enable redirect analysis in dist output.",
                             "type": "boolean"
                         }
@@ -1240,7 +1240,7 @@
                             "type": "boolean"
                         },
                         "enabled": {
-                            "default": false,
+                            "default": true,
                             "description": "Enable View Transitions audit checks.",
                             "type": "boolean"
                         }

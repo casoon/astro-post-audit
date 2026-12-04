@@ -416,6 +416,10 @@ fn run() -> Result<i32> {
         rule_runs: checks::a11y_core::nicht_gelaufen(&config),
         inputs: site_index.styles.vermerke(),
     };
+    // One line on stderr so a build always shows which optional modules ran.
+    if !config.page_overview && !debug && matches!(format, report::Format::Text) {
+        eprintln!("{}", config.module_summary());
+    }
     let reporter = Reporter::new(format, color).with_run(run_info);
     reporter.print(&findings, &summary, benchmark_data.as_ref())?;
 

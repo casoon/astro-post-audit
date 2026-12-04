@@ -1116,7 +1116,7 @@ fn strict_mode_warnings_become_errors() {
     // Without strict: exit 0 (only warnings)
     let (_, _, code_normal) = run_audit(
         dir.path(),
-        r#"{"site":{"base_url":"https://example.com"},"format":"json"}"#,
+        r#"{"site":{"base_url":"https://example.com"},"format":"json","html_validation":{"enabled":false},"error_pages":{"enabled":false}}"#,
     );
     assert_eq!(code_normal, 0, "Warnings should exit 0 without strict");
 
@@ -1205,7 +1205,7 @@ fn config_exclude_filters_files() {
     // Config excludes 404.html and drafts/**
     let (json, code) = run_audit_json(
         dir.path(),
-        r#"{"site":{"base_url":"https://example.com"},"filters":{"exclude":["404.html","drafts/**"]}}"#,
+        r#"{"site":{"base_url":"https://example.com"},"filters":{"exclude":["404.html","drafts/**"]},"error_pages":{"enabled":false}}"#,
     );
     let findings = json["findings"].as_array().unwrap();
     assert!(
@@ -2696,7 +2696,7 @@ fn max_warnings_fails_when_threshold_exceeded() {
     ).unwrap();
     let (json, code) = run_audit_json(
         dir.path(),
-        r#"{"site":{"base_url":"https://example.com"},"max_warnings":0}"#,
+        r#"{"site":{"base_url":"https://example.com"},"max_warnings":0,"error_pages":{"enabled":false}}"#,
     );
     assert_eq!(json["summary"]["warnings"].as_u64(), Some(1));
     assert_eq!(code, 1, "max_warnings=0 should fail on any warning");
@@ -3255,7 +3255,10 @@ fn a11y_unreferenced_duplicate_id_is_not_reported() {
         dir.path().join("index.html"),
         r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1><div id="foo">First</div><div id="foo">Second</div></main><footer><a href="/">Home</a></footer></body></html>"#,
     ).unwrap();
-    let (json, code) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let (json, code) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":false},"error_pages":{"enabled":false}}"#,
+    );
     let findings = json["findings"].as_array().unwrap();
     assert!(
         !findings.iter().any(|f| f["rule_id"] == "ids/duplicate"),
@@ -3271,7 +3274,10 @@ fn a11y_duplicate_id_aria_ref() {
         dir.path().join("index.html"),
         r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1><span id="label">Label</span><span id="label">Dupe</span><button aria-labelledby="label">Click</button></main><footer><a href="/">Home</a></footer></body></html>"#,
     ).unwrap();
-    let (json, code) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let (json, code) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":false},"error_pages":{"enabled":false}}"#,
+    );
     let findings = json["findings"].as_array().unwrap();
     assert!(
         findings.iter().any(|f| f["rule_id"] == "ids/duplicate"),
@@ -4425,17 +4431,20 @@ fn mode_full_keeps_explicit_html_validation_enabled() {
 }
 
 #[test]
-fn html_validation_disabled_by_default() {
+fn html_validation_can_be_disabled() {
     let dir = TempDir::new().unwrap();
     fs::write(
         dir.path().join("index.html"),
         r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><main><h1 id="a" id="b">Test</h1></main></body></html>"#,
     ).unwrap();
-    let (json, _) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":false}}"#,
+    );
     let findings = json["findings"].as_array().unwrap();
     assert!(
         !findings.iter().any(|f| f["rule_id"] == "html/parser.html5"),
-        "HTML validation should be off unless explicitly enabled"
+        "HTML validation should be off with enabled: false"
     );
 }
 
@@ -5907,10 +5916,12 @@ fn error_page_ids(json: &serde_json::Value) -> Vec<String> {
 const GOOD_404: &str = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Not found</title></head><body><main><h1>Page not found</h1><p>The page you were looking for does not exist or has moved to a new address. Please check the address for typing errors, or use the link below to get back to the start page of this site and find what you need from there.</p><a href="/">Home</a></main></body></html>"#;
 
 #[test]
-fn error_pages_missing_even_with_exclude_filter_and_disabled_by_default() {
+fn error_pages_missing_even_with_exclude_filter_and_on_by_default() {
     let dir = TempDir::new().unwrap();
     write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
     let (json, _) = run_audit_json(dir.path(), "{}");
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-missing"]);
+    let (json, _) = run_audit_json(dir.path(), r#"{"error_pages":{"enabled":false}}"#);
     assert!(error_page_ids(&json).is_empty());
 
     let cfg = r#"{"error_pages":{"enabled":true},"filters":{"exclude":["404.html"]}}"#;
@@ -6288,4 +6299,16 @@ fn twitter_image_alt_disabled_by_default() {
             .any(|f| f["rule_id"] == "opengraph/twitter-image-alt-missing"),
         "opengraph/twitter-image-alt-missing should be not reported"
     );
+}
+
+#[test]
+fn text_run_prints_module_summary_line() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    let (_, stderr, _) = run_audit(dir.path(), "{}");
+    assert!(
+        stderr.contains("optional modules active; off: ") && stderr.contains("content_sync"),
+        "missing module summary:\n{stderr}"
+    );
+    assert!(!stderr.contains("off: html_validation"), "{stderr}");
 }

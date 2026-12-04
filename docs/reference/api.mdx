@@ -303,9 +303,9 @@ rules: {
     require_font_preload: true,         // Info when self-hosted fonts have no preload hint
   },
 
-  // Astro View Transitions checks — opt-in
+  // Astro View Transitions checks — default on, silent without transitions
   view_transitions: {
-    enabled: false,
+    enabled: true,
     check_duplicate_names: true,        // Error for duplicate transition:name values on one page
     check_external_reload: true,        // Info for external links missing data-astro-reload
   },
@@ -352,7 +352,7 @@ rules: {
 
   // Static meta-refresh redirect analysis
   redirects: {
-    enabled: false,                     // Links to redirect pages, redirect chains, loops
+    enabled: true,                      // Default on; links to redirect pages, chains, loops
   },
   // _headers cache rules vs. static asset directories (silent without a _headers file)
   asset_cache: {
@@ -370,13 +370,13 @@ rules: {
   },
   // Root 404.html checks (read from dist directly, unaffected by filters.exclude)
   error_pages: {
-    enabled: false,                     // 404 missing, sparse, not noindex, in sitemap, not wired in wrangler
+    enabled: true,                      // 404 missing, sparse, not noindex, in sitemap, not wired in wrangler
     min_words: 30,                      // Sparse threshold
     min_links: 1,                       // Minimum internal links
   },
   // Native HTML5 conformance validation (offline, via html-conform, vnu-comparable)
   html_validation: {
-    enabled: false,                     // Report HTML5 conformance findings
+    enabled: true,                      // Report HTML5 conformance findings (default on; false turns it off)
     max_per_page: 20,                   // Cap distinct findings reported per page
     cache: true,                        // Reuse results for pages whose HTML is unchanged
   },

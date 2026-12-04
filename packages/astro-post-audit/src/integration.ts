@@ -460,7 +460,7 @@ export interface RulesConfig {
   };
   /** Static meta-refresh redirect analysis (links to redirects, chains, loops). */
   redirects?: {
-    /** Enable redirect analysis in dist output. @default false */
+    /** Enable redirect analysis in dist output. @default true */
     enabled?: boolean;
   };
   /** Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file. */
@@ -491,7 +491,7 @@ export interface RulesConfig {
    * root is passed automatically to read the Wrangler config.
    */
   error_pages?: {
-    /** Enable error page checks. @default false */
+    /** Enable error page checks. @default true */
     enabled?: boolean;
     /** Report a 404.html with fewer words. @default 30 */
     min_words?: number;
@@ -509,7 +509,7 @@ export interface RulesConfig {
   };
   /** View Transitions and Astro Client Router checks. */
   view_transitions?: {
-    /** Enable View Transitions audit checks. @default false */
+    /** Enable View Transitions audit checks. @default true */
     enabled?: boolean;
     /** Check for duplicate transition:name attributes. @default true */
     check_duplicate_names?: boolean;
@@ -518,7 +518,7 @@ export interface RulesConfig {
   };
   /** Native HTML5 conformance validation via html-conform (vnu-comparable, offline). */
   html_validation?: {
-    /** Report HTML5 conformance findings (tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). @default false */
+    /** Report HTML5 conformance findings (tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). Set `enabled: false` to turn it off. @default true */
     enabled?: boolean;
     /** Maximum distinct findings reported per page. @default 20 */
     max_per_page?: number;
@@ -1129,8 +1129,8 @@ export default function postAudit(
           stdinConfig.hints = { source_files: true };
           stdinConfig.project_root = rootDir;
         }
-        // content_sync and error_pages need the project root (src/content/, Wrangler config).
-        if ((resolvedRules.content_sync?.enabled || resolvedRules.error_pages?.enabled) && rootDir && !stdinConfig.project_root) {
+        // content_sync (opt-in) and error_pages (default on) need the project root (src/content/, Wrangler config).
+        if ((resolvedRules.content_sync?.enabled || resolvedRules.error_pages?.enabled !== false) && rootDir && !stdinConfig.project_root) {
           stdinConfig.project_root = rootDir;
         }
         // Source analysis is opt-in: only then expose the project root to the binary.
