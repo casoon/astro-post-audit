@@ -11,6 +11,7 @@ reconstructed from the git history and the README release notes.
 - **Error pages:** new opt-in `rules.error_pages` module checks the root `404.html` of the build output: `error-pages/404-missing`, `404-sparse`, `404-not-noindex`, `404-in-sitemap` and `404-not-wired` (Wrangler `assets.not_found_handling`). The file is read from the output directly, so `filters.exclude: ['404.html']` does not hide it (#132).
 - **Asset cache:** opt-in `rules.asset_cache` reads the `_headers` file in `dist/` and reports asset directories without a Cache-Control rule (`assets/no-cache-rule`), fingerprinted files without a one-year `immutable` cache (`assets/hashed-without-immutable`) and `immutable` on files without content hashes (`assets/unhashed-immutable`). Silent without a `_headers` file (#133).
 - **Links:** new rule `links/empty-fragment` (warning) reports links that do not navigate (`href="#"`, `href=""`, `href="javascript:…"`) and points to `<button type="button">`. Opt in with `links.check_empty_fragments` (default `false`) (#130).
+- **Open Graph:** `opengraph/image-alt-missing` and `opengraph/twitter-image-alt-missing` report a preview image without alternative text; enable them with `opengraph.require_og_image_alt` and `opengraph.require_twitter_image_alt` (#131).
 
 ### Changed
 

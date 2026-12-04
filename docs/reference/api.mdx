@@ -197,6 +197,8 @@ rules: {
     require_og_url: false,              // Require og:url
     og_image_absolute_url: true,        // og:image must be an absolute URL
     require_twitter_image: false,       // Require twitter:image
+    require_og_image_alt: false,        // Require og:image:alt when og:image is present
+    require_twitter_image_alt: false,   // Require twitter:image:alt (or og:image:alt) when twitter:image is present
     twitter_card_valid_values: true,    // Validate twitter:card value against the spec
     og_title_consistency: false,        // Warn when og:title and <title> differ significantly
     check_image_exists: false,          // Verify a local og:image exists in dist
