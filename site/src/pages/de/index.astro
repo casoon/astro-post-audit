@@ -1,0 +1,180 @@
+---
+import { readFile } from 'node:fs/promises';
+import {
+  Badge,
+  Badges,
+  BuildOutput,
+  CodeBlock,
+  Facts,
+  Faq,
+  Features,
+  Hero,
+  Install,
+  Quickstart,
+  ReleaseHighlights,
+  Terminal,
+} from '@casoon/pages-theme/components';
+import Base from '@casoon/pages-theme/layouts/Base.astro';
+import config from 'virtual:casoon-pages/config';
+import { parseChangelog } from '@casoon/pages-theme/lib/changelog';
+import { url } from '@casoon/pages-theme/lib/url';
+import { capture } from '../../showcase';
+// Dieselben castwright-Szenen wie auf der englischen Startseite: Der Report selbst ist englisch,
+// gezeigt wird die echte Ausgabe für tests/fixtures/bad (siehe site/captures/excerpt.sh).
+import auditNarrowSvg from '../../../captures/audit-narrow.svg?url';
+import auditSvg from '../../../captures/audit.svg?url';
+
+const astroConfig = `import { defineConfig } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
+import postAudit from '@casoon/astro-post-audit';
+
+export default defineConfig({
+  site: 'https://example.com',
+  integrations: [
+    sitemap(),
+    // nach sitemap(): das Audit prüft die erzeugte Sitemap
+    postAudit({ preset: 'standard', failOn: 'errors' }),
+  ],
+});`;
+
+const latestRelease = config.changelog
+  ? parseChangelog(await readFile(config.changelog, 'utf8')).find(
+      (r) => r.version.toLowerCase() !== 'unreleased'
+    )
+  : undefined;
+
+const alternates = [
+  { lang: 'en' as const, href: url() },
+  { lang: 'de' as const, href: url('de/') },
+];
+---
+
+<Base
+  lang="de"
+  title="SEO-, Link- und Barrierefreiheitsprüfung nach dem Build"
+  alternates={alternates}
+  description="Astro-Integration, die nach dem Build die fertige dist/-Ausgabe prüft: SEO, defekte Links und WCAG-Heuristiken, offline und in Rust."
+>
+  <Hero
+    lang="de"
+    title="Prüfen, was wirklich ausgeliefert wird."
+    lead="astro-post-audit läuft nach jedem astro build und prüft die fertige dist/-Ausgabe: SEO-Signale, defekte interne Links und WCAG-Heuristiken. Statische Analyse in einem Rust-Binary, ohne Browser und ohne Netzwerkzugriffe, solange Sie die Prüfung externer Links nicht einschalten."
+  >
+    <Install
+      label="Paketmanager"
+      commands={[
+        { label: 'npm', command: 'npm i -D @casoon/astro-post-audit' },
+        { label: 'pnpm', command: 'pnpm add -D @casoon/astro-post-audit' },
+        { label: 'yarn', command: 'yarn add -D @casoon/astro-post-audit' },
+      ]}
+    />
+    <Badges>
+      <Badge>MIT</Badge>
+      <Badge>npm {config.version}</Badge>
+      <Badge>Astro 5, 6, 7</Badge>
+      <Badge>Node 18+</Badge>
+    </Badges>
+    <picture slot="output">
+      <source media="(max-width: 640px)" srcset={auditNarrowSvg} width="427.2" height="530" />
+      <img
+        class="terminal-demo"
+        src={auditSvg}
+        width="561.6"
+        height="440"
+        alt="Terminal, Ausschnitt aus dem echten Report, den astro-post-audit nach dem Build für das Test-Fixture tests/fixtures/bad ausgibt: 14 Fehler, 7 Warnungen, 4 Hinweise, 1 Datei. Häufigste Regeln: landmarks/content-outside viermal, links/broken dreimal, buttons/name-missing, canonical/missing und document/lang-missing je einmal. Danach die ersten zwei Befunde für index.html: ein fehlendes Canonical-Tag mit dem Hinweis, site in astro.config.mjs zu setzen und in der BaseHead-Komponente einen Canonical-Link auszugeben, und ein defekter interner Link auf /broken-page/ mit dem Hinweis, die Route in src/pages oder den Slug der Content Collection zu prüfen."
+      />
+    </picture>
+  </Hero>
+
+  <Facts
+    label="Kennzahlen"
+    items={[
+      { value: '34', label: 'Prüfungen pro Lauf, aufgelistet mit progress: verbose' },
+      { value: '8', label: 'Presets, von relaxed bis production' },
+      { value: '4', label: 'Report-Formate: JSON, Markdown, SARIF, HTML' },
+      { value: '5', label: 'Plattformen mit fertigen Binaries' },
+    ]}
+  />
+
+  <Features
+    heading="Was es leistet"
+    items={[
+      {
+        title: 'Prüft die Ausgabe, nicht den Quellcode',
+        body: 'Canonicals, Sitemap, robots.txt, hreflang, Open Graph und JSON-LD werden aus den erzeugten Dateien gelesen. Das Audit sieht also genau das, was Suchmaschinen und Besucher bekommen.',
+      },
+      {
+        title: 'Gemeinsame Barrierefreiheits-Regeln',
+        body: 'Regeln zu Barrierefreiheit und Dokumentstruktur kommen aus den a11y-rules-Crates, die auch hinter auditmysite und LiveAudit stehen. Ein Befund trägt deshalb überall dieselbe ID. Textkontrast wird auf Wunsch aus den Stylesheets in dist/ berechnet; was sich nicht berechnen lässt, gilt als nicht prüfbar und nicht als bestanden.',
+      },
+      {
+        title: 'Lösungshinweise in Astro-Begriffen',
+        body: 'Jeder Befund nennt Regel, Element und eine Korrektur, die auf BaseHead, astro:assets, Astro.site oder Ihre Content Collections verweist.',
+      },
+      {
+        title: 'Schrittweise einführbar',
+        body: 'Presets, Schweregrad pro Regel, eine Baseline, die nur neue Befunde meldet, und ein Go-live-Gate, das Staging-Domains und noindex vor dem Livegang abfängt.',
+      },
+    ]}
+  />
+
+  <BuildOutput
+    lang="de"
+    heading="Mitgeschnitten aus den Test-Fixtures"
+    caption="Eine Baseline für eine saubere Site, danach eine Seite hinzugefügt: Der Report nennt nur die neue Seite. Jede Ausgabe auf dieser Site ist ein echter Lauf des Audit-Binarys gegen die Fixtures in tests/fixtures, aufgezeichnet mit examples/capture.sh."
+    file="examples/baseline.ansi"
+  >
+    <Terminal ansi={capture('baseline.ansi')} />
+  </BuildOutput>
+
+  <Quickstart
+    lang="de"
+    lead="Installieren, Integration eintragen, bauen."
+    steps={[
+      '<code>@casoon/astro-post-audit</code> als Dev-Dependency installieren.',
+      '<code>postAudit()</code> in <code>astro.config.mjs</code> zu den Integrationen hinzufügen, nach <code>sitemap()</code>.',
+      '<code>astro build</code> ausführen. Der Report folgt auf den Build; <code>failOn</code> legt fest, ob Befunde ihn scheitern lassen.',
+    ]}
+  >
+    <CodeBlock code={astroConfig} lang="js" title="astro.config.mjs" label="JavaScript" />
+  </Quickstart>
+
+  {latestRelease && <ReleaseHighlights lang="de" release={latestRelease} />}
+
+  <Faq
+    lang="de"
+    items={[
+      {
+        q: 'Greift astro-post-audit während des Builds aufs Netzwerk zu?',
+        a: 'Standardmäßig nicht. Es analysiert statisch die erzeugte dist/-Ausgabe, ohne Browser. Einzige Ausnahme ist die Prüfung externer Links, die Sie ausdrücklich einschalten: Sie schickt HEAD-Anfragen an fremde URLs.',
+      },
+      {
+        q: 'Bremst es den Build bei einer großen Site aus?',
+        a: 'Die meisten Prüfungen brauchen auf typischen Sites deutlich unter einer Sekunde. Die eine teure Prüfung, die vollständige HTML5-Validierung, speichert ihre Ergebnisse pro Seite anhand eines Inhalts-Hashes. Ein inkrementeller Build validiert also nur Seiten, die sich tatsächlich geändert haben.',
+      },
+      {
+        q: 'Kann ich es auf einer Site einführen, die schon Befunde hat, ohne dass die CI sofort rot wird?',
+        a: 'Ja. Einmal mit writeBaseline: true laufen lassen, um den aktuellen Stand festzuhalten, dann baseline auf diese Datei zeigen lassen. Ab da werden nur neue Befunde gemeldet. Wer einzelne Prüfungen wieder scharf schalten will, löscht deren Einträge aus der Baseline.',
+      },
+      {
+        q: 'Woher kommen die IDs der Barrierefreiheits-Regeln?',
+        a: 'Aus a11y-rules, dem gemeinsamen Kern-Crate, den auch auditmysite und LiveAudit nutzen. Ein Befund wie images/alt-missing hat deshalb überall dieselbe ID. Ältere IDs aus der Zeit vor dieser Umstellung funktionieren in Severity-Overrides und Baselines weiterhin.',
+      },
+      {
+        q: 'Ersetzt es ein browserbasiertes Werkzeug wie Lighthouse?',
+        a: 'Nein. Es startet nie einen Browser und kann deshalb weder Laufzeit-Performance messen noch etwas prüfen, das Layout braucht. Solche Punkte stehen im Report als capability_missing, statt stillschweigend als bestanden zu gelten. Ausnahme ist der Textkontrast: Mit rules.a11y.contrast wird er aus den Stylesheets in dist/ berechnet. Abgedeckt sind SEO, Links und statische WCAG-Heuristiken, geprüft an dem, was tatsächlich ausgeliefert wurde.',
+      },
+    ]}
+  />
+</Base>
+
+<style>
+  /* Die SVG nie über eine lesbare Terminalgröße hinaus skalieren. */
+  .terminal-demo {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    margin: 0 auto;
+  }
+</style>
