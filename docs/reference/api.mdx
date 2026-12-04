@@ -114,6 +114,7 @@ rules: {
     fail_on_broken: true,               // Broken links are errors (not warnings)
     forbid_query_params_internal: true,  // Warn on ?query in internal links
     check_fragments: false,             // Validate #fragment targets exist
+    check_empty_fragments: false,       // Warn on non-navigating links (href="#", "", "javascript:")
     detect_orphan_pages: false,         // Warn about pages with no incoming links
     check_mixed_content: true,          // Warn on http:// in internal links
     max_url_depth: undefined,           // Warn when URL nesting depth exceeds this (e.g. 3)

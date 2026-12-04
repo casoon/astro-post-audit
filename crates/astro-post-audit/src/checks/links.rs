@@ -92,6 +92,23 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             for href in &page.anchor_hrefs {
                 let href = href.as_str();
 
+                if config.links.check_empty_fragments {
+                    let trimmed = href.trim();
+                    if trimmed.is_empty()
+                        || trimmed == "#"
+                        || trimmed.to_ascii_lowercase().starts_with("javascript:")
+                    {
+                        findings.push(Finding::fail("links/empty-fragment", format!(
+                                "Link does not navigate: href=\"{}\"",
+                                href
+                            ))
+.with_severity(Severity::Medium)
+.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
+.with_help("This link does not navigate. If it triggers behaviour, use `<button type=\"button\">`; if it should jump to a target, give the fragment an id."));
+                        continue;
+                    }
+                }
+
                 // Skip non-internal links
                 if !normalize::is_internal(href, index.base_url.as_deref()) {
                     continue;

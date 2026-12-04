@@ -213,6 +213,7 @@ pub struct LinksConfig {
     pub fail_on_broken: bool,
     pub forbid_query_params_internal: bool,
     pub check_fragments: bool,
+    pub check_empty_fragments: bool,
     pub detect_orphan_pages: bool,
     pub check_mixed_content: bool,
     /// Warn when a page's URL depth (path segments) exceeds this value. None = disabled.
@@ -941,6 +942,7 @@ impl Default for LinksConfig {
             fail_on_broken: true,
             forbid_query_params_internal: true,
             check_fragments: false,
+            check_empty_fragments: false,
             detect_orphan_pages: false,
             check_mixed_content: true,
             max_url_depth: None,

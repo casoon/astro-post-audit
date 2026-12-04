@@ -763,6 +763,11 @@
                     "additionalProperties": false,
                     "description": "Internal link consistency checks.",
                     "properties": {
+                        "check_empty_fragments": {
+                            "default": false,
+                            "description": "Warn on links that do not navigate (`href=\"#\"`, `href=\"\"`, `href=\"javascript:…\"`).",
+                            "type": "boolean"
+                        },
                         "check_fragments": {
                             "default": false,
                             "description": "Validate that `#fragment` targets exist in the linked page.",
