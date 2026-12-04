@@ -108,6 +108,47 @@ POST_AUDIT_FAST=1 pnpm build   # fast: skips html_validation
 pnpm build                     # full: runs everything as configured
 ```
 
+### Comparison with other tools
+
+`scripts/bench-compare.sh` is a maintainer script, run locally before a release and not in CI. It generates a static `dist/` (500 pages with internal links and images, a 404 page, a sitemap) with four planted defects, runs the binary with the JSON config the integration sends in `mode: 'fast'` and `mode: 'full'`, and runs each other tool on the same directory with external links switched off. Timing uses hyperfine (5 warmup and 50 runs, two rounds); the defect table records which planted defect each tool reports.
+
+| Tool | Configuration | Comparable checks |
+|---|---|---|
+| lychee | `--offline --root-dir dist --index-files index.html` | `links/broken` for links and image sources |
+| htmltest | `CheckExternal: false` | `links/broken`, `images/alt-missing` |
+| linkinator | crawls `dist/` from `index.html`, every other host skipped | `links/broken` |
+| html-validate | `html-validate:standard` plus `wcag/h37` | `html_validation` (`mode: 'full'` only), `images/alt-missing` |
+
+Not comparable:
+
+- The timed astro-post-audit runs are not reduced to the other tool's checks. Both run every default module (canonical, sitemap, robots, Open Graph, structured data, accessibility, redirects, error pages and more), so their times include work the other tools do not do.
+- Canonical, sitemap, robots.txt, hreflang and structured data checks have no counterpart in these tools.
+- External URL checking (lychee, htmltest, linkinator) is off; the comparison covers files in `dist/` only.
+- An unreferenced duplicate `id` is an HTML conformance error, reported by `html_validation` in `mode: 'full'`. The accessibility rule in `mode: 'fast'` reports a duplicate `id` only when an IDREF (`for`, `aria-labelledby` and others) points to it, since WCAG 2.2 removed success criterion 4.1.1.
+- The Nu HTML Checker is not measured: it needs a Java runtime.
+
+Measured run on an Apple M4 Pro (14 cores, 48 GB), macOS 27.3, hyperfine 2.0.0, astro-post-audit 0.11.1, lychee 0.24.2, htmltest 0.17.0, linkinator 8.1.0, html-validate 11.25.0. The machine was not idle (load average 7.6 to 12.2 during the run); `mode: 'full'` runs its checks in parallel across cores and its two rounds differed by 11 %.
+
+| Command | Median | Peak RSS |
+|---|---:|---:|
+| astro-post-audit, `mode: 'fast'` | 52.3 ms | 15.7 MB |
+| astro-post-audit, `mode: 'full'` | 273.6 ms | 49.4 MB |
+| lychee | 48.1 ms | 18.8 MB |
+| htmltest | 33.9 ms | 19.3 MB |
+| linkinator | 807.3 ms | 209.1 MB |
+| html-validate | 1293.7 ms | 219.9 MB |
+
+| Tool | Broken link | Missing alt | Duplicate id | Missing canonical |
+|---|---|---|---|---|
+| astro-post-audit, `mode: 'fast'` | found | found | missed | found |
+| astro-post-audit, `mode: 'full'` | found | found | found | found |
+| lychee | found | not checked | not checked | not checked |
+| htmltest | found | found | not checked | not checked |
+| linkinator | found | not checked | not checked | not checked |
+| html-validate | not checked | found | found | not checked |
+
+Outside the planted defects, astro-post-audit reports two findings on the generated `404.html` (no canonical link, navigation without `aria-current`); the other tools report none.
+
 ## Example configurations
 
 A working reference implementation can be found in [casoon/astro-v7-template](https://github.com/casoon/astro-v7-template).
