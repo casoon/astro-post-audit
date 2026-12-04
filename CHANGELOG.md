@@ -9,6 +9,7 @@ reconstructed from the git history and the README release notes.
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.22.1).
+- **Accessibility and HTML validation:** the barrierlab crates are updated (`a11y-*` and `accname` 0.28 to 0.31, `html-conform` 0.3 to 0.9, `style-cascade` 0.1 to 0.4); new findings may appear on existing pages, for example from the ACT-aligned rules and the stricter schema and parser checks (#120). A meta CSP with hash sources no longer produces an `html/csp.meta-enforcement` finding, since hash matching is not evaluated.
 
 
 ## [0.11.1] - 2026-11-30

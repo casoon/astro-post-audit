@@ -4427,6 +4427,27 @@ fn html_validation_still_reports_author_style_as_first_body_child() {
     );
 }
 
+#[test]
+fn html_validation_meta_csp_hash_source_is_not_a_warning() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><main><h1>Test</h1><script>console.log("hi")</script></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "html/csp.meta-enforcement"),
+        "inline script allowed by a hash source must not surface as a finding: {findings:?}"
+    );
+}
+
 // ==========================================================================
 // Debug mode
 // ==========================================================================

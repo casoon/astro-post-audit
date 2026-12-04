@@ -234,8 +234,8 @@ fn seite_ohne_stile(page: &PageInfo, config: &Config) -> Vec<Finding> {
 /// Eine Heuristik, die der Host nicht bedienen kann, meldet sich als
 /// `untested` am Wurzelknoten („der Host misst X nicht"). Das ist keine Aussage
 /// über die Seite, sondern über den Host, und gehört in `rule_runs`. Je Seite
-/// wiederholt -- und `focus/indicator-unmeasured` trägt Schwere `high` --
-/// ließe es jeden Build scheitern.
+/// wiederholt -- und ein solcher Befund trägt Schwere `high` -- ließe es
+/// jeden Build scheitern.
 fn host_luecke(f: &Finding, wurzel: &str) -> bool {
     f.outcome == Outcome::Untested
         && f.location.node.as_deref() == Some(wurzel)
