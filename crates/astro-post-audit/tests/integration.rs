@@ -619,6 +619,66 @@ fn links_broken_fragment_reported_without_known_routes() {
     );
 }
 
+fn write_empty_fragment_page(dir: &Path, body: &str) {
+    write_valid_page(dir, "index.html", "Home", "Home", "/");
+    fs::write(
+        dir.join("index.html"),
+        format!(
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Home</h1>{}</main><footer></footer></body></html>"#,
+            body
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn links_empty_fragment_reported_when_enabled() {
+    let dir = TempDir::new().unwrap();
+    write_empty_fragment_page(
+        dir.path(),
+        r##"<a href="#">Top</a><a href="">Nothing</a><a href="javascript:void(0)">Run</a>"##,
+    );
+    let (json, code) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"links":{"check_empty_fragments":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    let n = findings
+        .iter()
+        .filter(|f| f["rule_id"] == "links/empty-fragment")
+        .count();
+    assert_eq!(n, 3, "findings: {:?}", findings);
+    assert_eq!(code, 0, "warning must not fail the build");
+}
+
+#[test]
+fn links_empty_fragment_off_by_default() {
+    let dir = TempDir::new().unwrap();
+    write_empty_fragment_page(dir.path(), r##"<a href="#">Top</a>"##);
+    let (json, _) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let findings = json["findings"].as_array().unwrap();
+    assert!(!findings
+        .iter()
+        .any(|f| f["rule_id"] == "links/empty-fragment"));
+}
+
+#[test]
+fn links_empty_fragment_ignores_real_targets_and_missing_href() {
+    let dir = TempDir::new().unwrap();
+    write_empty_fragment_page(
+        dir.path(),
+        r##"<h2 id="x">X</h2><a href="#x">X</a><a name="y">anchor</a>"##,
+    );
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"links":{"check_empty_fragments":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(!findings
+        .iter()
+        .any(|f| f["rule_id"] == "links/empty-fragment"));
+}
+
 #[test]
 fn links_query_params() {
     let dir = TempDir::new().unwrap();

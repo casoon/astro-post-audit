@@ -87,6 +87,8 @@ export interface RulesConfig {
     forbid_query_params_internal?: boolean;
     /** Validate that `#fragment` targets exist in the linked page. @default false */
     check_fragments?: boolean;
+    /** Warn on links that do not navigate (`href="#"`, `href=""`, `href="javascript:…"`). @default false */
+    check_empty_fragments?: boolean;
     /** Warn about pages with no incoming internal links (orphan pages). @default false */
     detect_orphan_pages?: boolean;
     /** Warn on `http://` in internal links (mixed content). @default true */

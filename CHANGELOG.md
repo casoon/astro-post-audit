@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Links:** new rule `links/empty-fragment` (warning) reports links that do not navigate (`href="#"`, `href=""`, `href="javascript:…"`) and points to `<button type="button">`. Opt in with `links.check_empty_fragments` (default `false`) (#130).
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.22.1).
