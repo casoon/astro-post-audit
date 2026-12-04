@@ -83,6 +83,8 @@ export interface RulesConfig {
         forbid_query_params_internal?: boolean;
         /** Validate that `#fragment` targets exist in the linked page. @default false */
         check_fragments?: boolean;
+        /** Warn on links that do not navigate (`href="#"`, `href=""`, `href="javascript:…"`). @default false */
+        check_empty_fragments?: boolean;
         /** Warn about pages with no incoming internal links (orphan pages). @default false */
         detect_orphan_pages?: boolean;
         /** Warn on `http://` in internal links (mixed content). @default true */
@@ -257,6 +259,10 @@ export interface RulesConfig {
         og_image_absolute_url?: boolean;
         /** Require `twitter:image` meta tag. @default false */
         require_twitter_image?: boolean;
+        /** Require `og:image:alt` when `og:image` is present. @default false */
+        require_og_image_alt?: boolean;
+        /** Require `twitter:image:alt` (or `og:image:alt` as fallback) when `twitter:image` is present. @default false */
+        require_twitter_image_alt?: boolean;
         /** Validate `twitter:card` value against the allowed set (`summary`, `summary_large_image`, `app`, `player`). @default true */
         twitter_card_valid_values?: boolean;
         /** Warn when `og:title` and `<title>` differ significantly in length. @default false */
@@ -452,6 +458,13 @@ export interface RulesConfig {
     redirects?: {
         /** Enable redirect analysis in dist output. @default false */
         enabled?: boolean;
+    };
+    /** Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file. */
+    asset_cache?: {
+        /** Enable the cache-rule check. @default false */
+        enabled?: boolean;
+        /** Report directories with more than this many static files and no Cache-Control rule. @default 3 */
+        min_files?: number;
     };
     /** Client-side JavaScript bloat detection per route. */
     js_bloat?: {

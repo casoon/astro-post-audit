@@ -5895,25 +5895,6 @@ fn removed_duplicate_rule_ids_translate() {
 // ==========================================================================
 
 fn error_page_ids(json: &serde_json::Value) -> Vec<String> {
-// ---- asset_cache (#133) ----
-
-fn asset_cache_dist(headers: Option<&str>) -> TempDir {
-    let dir = TempDir::new().unwrap();
-    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
-    fs::create_dir_all(dir.path().join("images")).unwrap();
-    for n in ["a", "b", "c", "d"] {
-        fs::write(dir.path().join(format!("images/{n}.png")), b"x").unwrap();
-    }
-    fs::create_dir_all(dir.path().join("_astro")).unwrap();
-    fs::write(dir.path().join("_astro/main.a1b2c3d4.js"), b"x").unwrap();
-    if let Some(h) = headers {
-        fs::write(dir.path().join("_headers"), h).unwrap();
-    }
-    dir
-}
-
-fn asset_cache_ids(dir: &TempDir) -> Vec<String> {
-    let (json, _) = run_audit_json(dir.path(), r#"{"asset_cache":{"enabled":true}}"#);
     json["findings"]
         .as_array()
         .unwrap()
@@ -5960,6 +5941,87 @@ fn error_pages_good_404_is_clean_and_exclude_does_not_hide_problems() {
     assert!(
         ids.contains(&"error-pages/404-not-noindex".to_string()),
         "{ids:?}"
+    );
+}
+
+#[test]
+fn error_pages_in_sitemap() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::write(dir.path().join("404.html"), GOOD_404).unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url><url><loc>https://example.com/404/</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let cfg = r#"{"site":{"base_url":"https://example.com"},"error_pages":{"enabled":true}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-in-sitemap"]);
+}
+
+#[test]
+fn error_pages_not_wired_in_wrangler() {
+    let proj = TempDir::new().unwrap();
+    let dist = proj.path().join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    write_valid_page(&dist, "index.html", "Home", "Home", "/");
+    fs::write(dist.join("404.html"), GOOD_404).unwrap();
+    let cfg = serde_json::json!({
+        "error_pages": {"enabled": true},
+        "project_root": proj.path().to_str().unwrap(),
+    })
+    .to_string();
+
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\nnot_found_handling = \"404-page\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert!(error_page_ids(&json).is_empty());
+
+    fs::remove_file(proj.path().join("wrangler.toml")).unwrap();
+    fs::write(
+        proj.path().join("wrangler.jsonc"),
+        "{ // c\n \"assets\": { \"directory\": \"./dist\", \"not_found_handling\": \"single-page-application\" } }",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+}
+
+// ---- asset_cache (#133) ----
+
+fn asset_cache_dist(headers: Option<&str>) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::create_dir_all(dir.path().join("images")).unwrap();
+    for n in ["a", "b", "c", "d"] {
+        fs::write(dir.path().join(format!("images/{n}.png")), b"x").unwrap();
+    }
+    fs::create_dir_all(dir.path().join("_astro")).unwrap();
+    fs::write(dir.path().join("_astro/main.a1b2c3d4.js"), b"x").unwrap();
+    if let Some(h) = headers {
+        fs::write(dir.path().join("_headers"), h).unwrap();
+    }
+    dir
+}
+
+fn asset_cache_ids(dir: &TempDir) -> Vec<String> {
+    let (json, _) = run_audit_json(dir.path(), r#"{"asset_cache":{"enabled":true}}"#);
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
         .filter(|id| {
             matches!(
                 id.as_str(),
@@ -6004,6 +6066,50 @@ fn asset_cache_hashed_without_immutable() {
     assert_eq!(
         asset_cache_ids(&dir),
         vec!["assets/hashed-without-immutable"]
+    );
+}
+
+#[test]
+fn asset_cache_unhashed_immutable() {
+    let dir = asset_cache_dist(Some(
+        "/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    ));
+    let ids = asset_cache_ids(&dir);
+    assert!(ids.contains(&"assets/unhashed-immutable".to_string()));
+    assert!(!ids.contains(&"assets/hashed-without-immutable".to_string()));
+}
+
+#[test]
+fn asset_cache_later_rule_overrides_by_joining() {
+    // Both rules match /_astro/*: values are joined, so the later rule's
+    // max-age and immutable are present and the directory is fully covered.
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public\n/_astro/*.js\n  Cache-Control: max-age=31536000, immutable\n/images/*\n  Cache-Control: public, max-age=60\n",
+    ));
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
+#[test]
+fn asset_cache_detach_removes_earlier_value() {
+    // The splat sets an immutable cache for everything; the later rule detaches it
+    // for /images/*, which is then uncovered.
+    let dir = asset_cache_dist(Some(
+        "/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/*\n  ! Cache-Control\n",
+    ));
+    let ids = asset_cache_ids(&dir);
+    assert!(ids.contains(&"assets/no-cache-rule".to_string()));
+    assert!(!ids.contains(&"assets/unhashed-immutable".to_string()));
+}
+
+#[test]
+fn asset_cache_placeholder_pattern() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/:file\n  Cache-Control: public, max-age=60\n",
+    ));
+    // /images/a.png matches /images/:file, so the directory is covered.
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
 #[test]
 fn og_image_alt_missing() {
     let dir = TempDir::new().unwrap();
@@ -6085,95 +6191,6 @@ fn og_image_alt_no_image_pass() {
 }
 
 #[test]
-fn error_pages_in_sitemap() {
-    let dir = TempDir::new().unwrap();
-    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
-    fs::write(dir.path().join("404.html"), GOOD_404).unwrap();
-    fs::write(
-        dir.path().join("sitemap.xml"),
-        r#"<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url><url><loc>https://example.com/404/</loc></url></urlset>"#,
-    )
-    .unwrap();
-    let cfg = r#"{"site":{"base_url":"https://example.com"},"error_pages":{"enabled":true}}"#;
-    let (json, _) = run_audit_json(dir.path(), cfg);
-    assert_eq!(error_page_ids(&json), vec!["error-pages/404-in-sitemap"]);
-}
-
-#[test]
-fn error_pages_not_wired_in_wrangler() {
-    let proj = TempDir::new().unwrap();
-    let dist = proj.path().join("dist");
-    fs::create_dir_all(&dist).unwrap();
-    write_valid_page(&dist, "index.html", "Home", "Home", "/");
-    fs::write(dist.join("404.html"), GOOD_404).unwrap();
-    let cfg = serde_json::json!({
-        "error_pages": {"enabled": true},
-        "project_root": proj.path().to_str().unwrap(),
-    })
-    .to_string();
-
-    fs::write(
-        proj.path().join("wrangler.toml"),
-        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\n",
-    )
-    .unwrap();
-    let (json, _) = run_audit_json(&dist, &cfg);
-    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
-
-    fs::write(
-        proj.path().join("wrangler.toml"),
-        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\nnot_found_handling = \"404-page\"\n",
-    )
-    .unwrap();
-    let (json, _) = run_audit_json(&dist, &cfg);
-    assert!(error_page_ids(&json).is_empty());
-
-    fs::remove_file(proj.path().join("wrangler.toml")).unwrap();
-    fs::write(
-        proj.path().join("wrangler.jsonc"),
-        "{ // c\n \"assets\": { \"directory\": \"./dist\", \"not_found_handling\": \"single-page-application\" } }",
-    )
-    .unwrap();
-    let (json, _) = run_audit_json(&dist, &cfg);
-    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
-fn asset_cache_unhashed_immutable() {
-    let dir = asset_cache_dist(Some(
-        "/*\n  Cache-Control: public, max-age=31536000, immutable\n",
-    ));
-    let ids = asset_cache_ids(&dir);
-    assert!(ids.contains(&"assets/unhashed-immutable".to_string()));
-    assert!(!ids.contains(&"assets/hashed-without-immutable".to_string()));
-}
-
-#[test]
-fn asset_cache_later_rule_overrides_by_joining() {
-    // Both rules match /_astro/*: values are joined, so the later rule's
-    // max-age and immutable are present and the directory is fully covered.
-    let dir = asset_cache_dist(Some(
-        "/_astro/*\n  Cache-Control: public\n/_astro/*.js\n  Cache-Control: max-age=31536000, immutable\n/images/*\n  Cache-Control: public, max-age=60\n",
-    ));
-    assert!(asset_cache_ids(&dir).is_empty());
-}
-
-#[test]
-fn asset_cache_detach_removes_earlier_value() {
-    // The splat sets an immutable cache for everything; the later rule detaches it
-    // for /images/*, which is then uncovered.
-    let dir = asset_cache_dist(Some(
-        "/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/*\n  ! Cache-Control\n",
-    ));
-    let ids = asset_cache_ids(&dir);
-    assert!(ids.contains(&"assets/no-cache-rule".to_string()));
-    assert!(!ids.contains(&"assets/unhashed-immutable".to_string()));
-}
-
-#[test]
-fn asset_cache_placeholder_pattern() {
-    let dir = asset_cache_dist(Some(
-        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/:file\n  Cache-Control: public, max-age=60\n",
-    ));
-    // /images/a.png matches /images/:file, so the directory is covered.
-    assert!(asset_cache_ids(&dir).is_empty());
 fn og_image_alt_disabled_by_default() {
     let dir = TempDir::new().unwrap();
     fs::write(

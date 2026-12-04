@@ -215,6 +215,23 @@
                     },
                     "type": "object"
                 },
+                "asset_cache": {
+                    "additionalProperties": false,
+                    "description": "Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file.",
+                    "properties": {
+                        "enabled": {
+                            "default": false,
+                            "description": "Enable the cache-rule check.",
+                            "type": "boolean"
+                        },
+                        "min_files": {
+                            "default": 3,
+                            "description": "Report directories with more than this many static files and no Cache-Control rule.",
+                            "type": "number"
+                        }
+                    },
+                    "type": "object"
+                },
                 "assets": {
                     "additionalProperties": false,
                     "description": "Asset reference and size checks.",
@@ -851,6 +868,11 @@
                             "description": "Require `og:image` meta tag.",
                             "type": "boolean"
                         },
+                        "require_og_image_alt": {
+                            "default": false,
+                            "description": "Require `og:image:alt` when `og:image` is present.",
+                            "type": "boolean"
+                        },
                         "require_og_title": {
                             "default": false,
                             "description": "Require `og:title` meta tag.",
@@ -876,6 +898,11 @@
                             "description": "Require `twitter:image` meta tag.",
                             "type": "boolean"
                         },
+                        "require_twitter_image_alt": {
+                            "default": false,
+                            "description": "Require `twitter:image:alt` (or `og:image:alt` as fallback) when `twitter:image` is present.",
+                            "type": "boolean"
+                        },
                         "twitter_card_valid_values": {
                             "default": true,
                             "description": "Validate `twitter:card` value against the allowed set (`summary`, `summary_large_image`, `app`, `player`).",
@@ -897,23 +924,6 @@
                             "default": false,
                             "description": "Enable GDPR/DSGVO third-party transfer checks (Google Fonts, YouTube, Maps, public CDNs, external images).",
                             "type": "boolean"
-                        }
-                    },
-                    "type": "object"
-                },
-                "asset_cache": {
-                    "additionalProperties": false,
-                    "description": "Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file.",
-                    "properties": {
-                        "enabled": {
-                            "default": false,
-                            "description": "Enable the cache-rule check.",
-                            "type": "boolean"
-                        },
-                        "min_files": {
-                            "default": 3,
-                            "description": "Report directories with more than this many static files and no Cache-Control rule.",
-                            "type": "number"
                         }
                     },
                     "type": "object"
