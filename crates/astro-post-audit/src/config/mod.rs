@@ -104,6 +104,7 @@ pub struct Config {
     pub privacy_security: PrivacySecurityConfig,
     pub structured_data_graph: StructuredDataGraphConfig,
     pub redirects: RedirectsConfig,
+    pub asset_cache: AssetCacheConfig,
     pub js_bloat: JsBloatConfig,
     pub content_sync: ContentSyncConfig,
     pub error_pages: ErrorPagesConfig,
@@ -656,6 +657,24 @@ pub struct StructuredDataGraphConfig {
 pub struct RedirectsConfig {
     /// Analyze static meta-refresh redirects (chains, loops, links to redirect pages). @default false
     pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct AssetCacheConfig {
+    /// Compare the `_headers` cache rules with the static asset directories in dist. Silent without a `_headers` file. @default false
+    pub enabled: bool,
+    /// Report directories with more than this many static files and no Cache-Control rule. @default 3
+    pub min_files: usize,
+}
+
+impl Default for AssetCacheConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            min_files: 3,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

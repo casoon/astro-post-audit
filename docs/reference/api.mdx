@@ -351,6 +351,11 @@ rules: {
   redirects: {
     enabled: false,                     // Links to redirect pages, redirect chains, loops
   },
+  // _headers cache rules vs. static asset directories (silent without a _headers file)
+  asset_cache: {
+    enabled: false,                     // no-cache-rule, hashed-without-immutable, unhashed-immutable
+    min_files: 3,                       // Directories with more files and no Cache-Control are reported
+  },
   // Client-side JS bloat per route
   js_bloat: {
     enabled: false,                     // Warn when a route's total local JS is too large

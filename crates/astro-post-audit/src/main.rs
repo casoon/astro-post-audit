@@ -227,6 +227,7 @@ fn run() -> Result<i32> {
         ("fonts", checks::fonts::check_all),
         ("view_transitions", checks::view_transitions::check_all),
         ("redirects", checks::redirects::check_all),
+        ("asset_cache", checks::asset_cache::check_all),
         ("js_bloat", checks::js_bloat::check_all),
         ("content_sync", checks::content_sync::check_all),
         ("error_pages", checks::error_pages::check_all),
