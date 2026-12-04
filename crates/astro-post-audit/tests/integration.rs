@@ -4473,6 +4473,27 @@ fn html_validation_ignores_astro_island_runtime_style() {
 }
 
 #[test]
+fn html_validation_accepts_svg2_path_length_on_basic_shapes() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><main><h1>Test</h1><svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" pathLength="100"/><rect width="2" height="2" pathLength="10"/></svg></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings.iter().any(|finding| finding["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("pathLength"))),
+        "SVG 2 allows pathLength on basic shapes (#134): {findings:?}"
+    );
+}
+
+#[test]
 fn html_validation_still_reports_author_style_as_first_body_child() {
     let dir = TempDir::new().unwrap();
     fs::write(

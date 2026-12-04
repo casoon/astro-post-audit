@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "astro-post-audit"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "a11y-dom",
  "a11y-report",
@@ -1536,9 +1536,9 @@ dependencies = [
 
 [[package]]
 name = "html-conform"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57f8b5412e7934522b4bc1537268cb87e9ebaae9ed62faf2255df247efaea118"
+checksum = "d1f4f8187d0d28c2cf5e66f17336b22614fadddf5598175d1c5c1d7ad03b0c77"
 dependencies = [
  "a11y-report",
  "csp-parse",
