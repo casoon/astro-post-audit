@@ -261,6 +261,10 @@ export interface RulesConfig {
     og_image_absolute_url?: boolean;
     /** Require `twitter:image` meta tag. @default false */
     require_twitter_image?: boolean;
+    /** Require `og:image:alt` when `og:image` is present. @default false */
+    require_og_image_alt?: boolean;
+    /** Require `twitter:image:alt` (or `og:image:alt` as fallback) when `twitter:image` is present. @default false */
+    require_twitter_image_alt?: boolean;
     /** Validate `twitter:card` value against the allowed set (`summary`, `summary_large_image`, `app`, `player`). @default true */
     twitter_card_valid_values?: boolean;
     /** Warn when `og:title` and `<title>` differ significantly in length. @default false */

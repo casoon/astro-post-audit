@@ -316,6 +316,10 @@ pub struct OpenGraphConfig {
     pub og_image_absolute_url: bool,
     /// Require twitter:image meta tag. @default false
     pub require_twitter_image: bool,
+    /// Require og:image:alt when og:image is present. @default false
+    pub require_og_image_alt: bool,
+    /// Require twitter:image:alt (or og:image:alt as fallback) when twitter:image is present. @default false
+    pub require_twitter_image_alt: bool,
     /// Validate twitter:card value against allowed set. @default true
     pub twitter_card_valid_values: bool,
     /// Warn when og:title and <title> differ by more than 50% in length. @default false
@@ -975,6 +979,8 @@ impl Default for OpenGraphConfig {
             require_og_url: false,
             og_image_absolute_url: true,
             require_twitter_image: false,
+            require_og_image_alt: false,
+            require_twitter_image_alt: false,
             twitter_card_valid_values: true,
             og_title_consistency: false,
             check_image_exists: false,

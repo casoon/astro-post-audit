@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Open Graph:** `opengraph/image-alt-missing` and `opengraph/twitter-image-alt-missing` report a preview image without alternative text; enable them with `opengraph.require_og_image_alt` and `opengraph.require_twitter_image_alt` (#131).
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.22.1).
