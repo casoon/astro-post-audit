@@ -1,6 +1,6 @@
 [package]
 name = "astro-post-audit"
-version = "0.11.1"
+version = "0.12.0"
 edition = "2021"
 description = "Fast post-build auditor for Astro sites: SEO, links, and lightweight WCAG checks"
 license = "MIT"
@@ -44,7 +44,7 @@ scraper = "0.22"
 ego-tree = "0.10"
 
 # HTML5 conformance validation (html_validation check) — vnu-comparable, no JVM
-html-conform = "0.9"
+html-conform = "0.9.1"
 web-checks = "0.10"
 
 # Regex-based content style rules (content_style check)
