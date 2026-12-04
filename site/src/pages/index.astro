@@ -17,6 +17,7 @@ import {
 import Base from '@casoon/pages-theme/layouts/Base.astro';
 import config from 'virtual:casoon-pages/config';
 import { parseChangelog } from '@casoon/pages-theme/lib/changelog';
+import { url } from '@casoon/pages-theme/lib/url';
 import { capture } from '../showcase';
 // Animated SVGs, built with castwright from site/captures/audit*.terminal.yaml: an excerpt of
 // examples/report.ansi, the real report for tests/fixtures/bad (see site/captures/excerpt.sh).
@@ -43,11 +44,16 @@ const latestRelease = config.changelog
       (r) => r.version.toLowerCase() !== 'unreleased'
     )
   : undefined;
+
+const alternates = [
+  { lang: 'en' as const, href: url() },
+  { lang: 'de' as const, href: url('de/') },
+];
 ---
 
-<Base>
+<Base lang="en" alternates={alternates}>
   <Hero
-    title="Audit what you actually ship."
+    title="SEO, link and accessibility checks for Astro builds"
     lead="astro-post-audit runs after every astro build and checks the finished dist/ output: SEO signals, broken internal links and lightweight WCAG heuristics. Static analysis in a Rust binary, no browser, no network calls unless you enable external link checks."
   >
     <Install
@@ -77,7 +83,7 @@ const latestRelease = config.changelog
 
   <Facts
     items={[
-      { value: '32', label: 'checks per run, listed by progress: verbose' },
+      { value: '34', label: 'checks per run, listed by progress: verbose' },
       { value: '8', label: 'presets, from relaxed to production' },
       { value: '4', label: 'report formats: JSON, Markdown, SARIF, HTML' },
       { value: '5', label: 'platforms with prebuilt binaries' },
@@ -87,12 +93,12 @@ const latestRelease = config.changelog
   <Features
     items={[
       {
-        title: 'Checks the output, not the source',
+        title: 'Reads the generated files',
         body: 'Canonicals, sitemap, robots.txt, hreflang, Open Graph and JSON-LD are read from the generated files, so the audit sees what search engines and visitors get.',
       },
       {
         title: 'Shared accessibility rules',
-        body: 'Accessibility and document rules come from the shared a11y-rules crates, the same ones behind auditmysite and LiveAudit, so a finding has one id everywhere. Contrast is reported as not testable instead of passed.',
+        body: 'Accessibility and document rules come from the shared a11y-rules crates, the same ones behind auditmysite and LiveAudit, so a finding has one id everywhere. Text contrast is computed from the stylesheets in dist/ when you opt in; whatever cannot be computed is reported as not testable instead of passed.',
       },
       {
         title: 'Remedies in Astro terms',
@@ -146,7 +152,7 @@ const latestRelease = config.changelog
       },
       {
         q: 'Does it replace a browser-based tool like Lighthouse?',
-        a: "No. It never runs a browser, so it can't measure things like computed contrast or runtime performance — those show up in the report as capability_missing rather than silently passing. It covers SEO, links and static WCAG heuristics against what actually shipped.",
+        a: "No. It never runs a browser, so it can't measure runtime performance or anything that needs layout — those show up in the report as capability_missing rather than silently passing. Text contrast is the exception: opt in with rules.a11y.contrast and it is computed from the stylesheets in dist/. It covers SEO, links and static WCAG heuristics against what actually shipped.",
       },
     ]}
   />
