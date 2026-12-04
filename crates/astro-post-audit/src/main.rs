@@ -229,6 +229,7 @@ fn run() -> Result<i32> {
         ("redirects", checks::redirects::check_all),
         ("js_bloat", checks::js_bloat::check_all),
         ("content_sync", checks::content_sync::check_all),
+        ("error_pages", checks::error_pages::check_all),
         ("html_validation", checks::html_validation::check_all),
         ("source_analysis", checks::source_analysis::check_all),
     ];

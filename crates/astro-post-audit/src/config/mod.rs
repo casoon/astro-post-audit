@@ -106,6 +106,7 @@ pub struct Config {
     pub redirects: RedirectsConfig,
     pub js_bloat: JsBloatConfig,
     pub content_sync: ContentSyncConfig,
+    pub error_pages: ErrorPagesConfig,
     pub html_validation: HtmlValidationConfig,
     pub images: ImagesConfig,
     pub c2pa: C2paConfig,
@@ -680,6 +681,27 @@ impl Default for JsBloatConfig {
 pub struct ContentSyncConfig {
     /// Warn about content collection items (src/content) with no generated page. @default false
     pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct ErrorPagesConfig {
+    /// Check that the build ships a usable root 404.html. @default false
+    pub enabled: bool,
+    /// Report a 404.html with fewer words. @default 30
+    pub min_words: usize,
+    /// Report a 404.html with fewer internal links. @default 1
+    pub min_links: usize,
+}
+
+impl Default for ErrorPagesConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            min_words: 30,
+            min_links: 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

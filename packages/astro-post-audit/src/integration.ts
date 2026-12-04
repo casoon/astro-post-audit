@@ -472,6 +472,19 @@ export interface RulesConfig {
     /** Warn about content items with no corresponding build page. @default false */
     enabled?: boolean;
   };
+  /**
+   * Checks that the build ships a usable root `404.html`. Reads the file from
+   * the output directly, so `filters.exclude` does not hide it. The project
+   * root is passed automatically to read the Wrangler config.
+   */
+  error_pages?: {
+    /** Enable error page checks. @default false */
+    enabled?: boolean;
+    /** Report a 404.html with fewer words. @default 30 */
+    min_words?: number;
+    /** Report a 404.html with fewer internal links. @default 1 */
+    min_links?: number;
+  };
   /** Font loading and preloading optimization checks. */
   fonts?: {
     /** Enable font audit checks. @default false */
@@ -1103,8 +1116,8 @@ export default function postAudit(
           stdinConfig.hints = { source_files: true };
           stdinConfig.project_root = rootDir;
         }
-        // content_sync needs the project root to locate src/content/.
-        if (resolvedRules.content_sync?.enabled && rootDir && !stdinConfig.project_root) {
+        // content_sync and error_pages need the project root (src/content/, Wrangler config).
+        if ((resolvedRules.content_sync?.enabled || resolvedRules.error_pages?.enabled) && rootDir && !stdinConfig.project_root) {
           stdinConfig.project_root = rootDir;
         }
         // Source analysis is opt-in: only then expose the project root to the binary.

@@ -360,6 +360,12 @@ rules: {
   content_sync: {
     enabled: false,                     // Warn about src/content items with no build page
   },
+  // Root 404.html checks (read from dist directly, unaffected by filters.exclude)
+  error_pages: {
+    enabled: false,                     // 404 missing, sparse, not noindex, in sitemap, not wired in wrangler
+    min_words: 30,                      // Sparse threshold
+    min_links: 1,                       // Minimum internal links
+  },
   // Native HTML5 conformance validation (offline, via html-conform, vnu-comparable)
   html_validation: {
     enabled: false,                     // Report HTML5 conformance findings

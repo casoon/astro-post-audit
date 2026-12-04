@@ -42,6 +42,7 @@ signals) and `structured_data_graph` (cross-page JSON-LD entity conflicts).
 | Fonts | `rules.fonts.enabled` | Font-loading hints |
 | CSS architecture | `rules.css_architecture.enabled` | CSS per route against a limit, median-based outliers |
 | Content sync | `rules.content_sync.enabled` | `src/content/` items without a generated page |
+| Error pages | `rules.error_pages.enabled` | Root `404.html` present, not sparse, `noindex`, not in the sitemap, served by the Wrangler `not_found_handling` setting; read from the output, so `filters.exclude` does not hide it |
 | Source analysis | `rules.source_analysis.enabled` | Static Astro/Tailwind class inventory, duplicate signatures, conflicting utilities, oversized components |
 | AI visibility | `aiVisibility: true` | Word count, `lang`, citability, semantic sections, AI bot policy, `llms.txt` links |
 | UX heuristics | `uxHeuristics: true` | Calls to action, generic link text, trust signals, link and interactive density |

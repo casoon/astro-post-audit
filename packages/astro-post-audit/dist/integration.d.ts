@@ -468,6 +468,19 @@ export interface RulesConfig {
         /** Warn about content items with no corresponding build page. @default false */
         enabled?: boolean;
     };
+    /**
+     * Checks that the build ships a usable root `404.html`. Reads the file from
+     * the output directly, so `filters.exclude` does not hide it. The project
+     * root is passed automatically to read the Wrangler config.
+     */
+    error_pages?: {
+        /** Enable error page checks. @default false */
+        enabled?: boolean;
+        /** Report a 404.html with fewer words. @default 30 */
+        min_words?: number;
+        /** Report a 404.html with fewer internal links. @default 1 */
+        min_links?: number;
+    };
     /** Font loading and preloading optimization checks. */
     fonts?: {
         /** Enable font audit checks. @default false */

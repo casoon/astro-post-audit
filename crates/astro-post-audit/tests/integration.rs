@@ -5829,3 +5829,111 @@ fn removed_duplicate_rule_ids_translate() {
         );
     }
 }
+
+// ==========================================================================
+// Error pages (#132)
+// ==========================================================================
+
+fn error_page_ids(json: &serde_json::Value) -> Vec<String> {
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
+        .filter(|r| r.starts_with("error-pages/"))
+        .collect()
+}
+
+const GOOD_404: &str = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Not found</title></head><body><main><h1>Page not found</h1><p>The page you were looking for does not exist or has moved to a new address. Please check the address for typing errors, or use the link below to get back to the start page of this site and find what you need from there.</p><a href="/">Home</a></main></body></html>"#;
+
+#[test]
+fn error_pages_missing_even_with_exclude_filter_and_disabled_by_default() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    let (json, _) = run_audit_json(dir.path(), "{}");
+    assert!(error_page_ids(&json).is_empty());
+
+    let cfg = r#"{"error_pages":{"enabled":true},"filters":{"exclude":["404.html"]}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-missing"]);
+}
+
+#[test]
+fn error_pages_good_404_is_clean_and_exclude_does_not_hide_problems() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::write(dir.path().join("404.html"), GOOD_404).unwrap();
+    let cfg = r#"{"error_pages":{"enabled":true},"filters":{"exclude":["404.html"]}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert!(error_page_ids(&json).is_empty(), "{json}");
+
+    fs::write(
+        dir.path().join("404.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>x</title></head><body><main><h1>Gone</h1></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    let ids = error_page_ids(&json);
+    assert!(
+        ids.contains(&"error-pages/404-sparse".to_string()),
+        "{ids:?}"
+    );
+    assert!(
+        ids.contains(&"error-pages/404-not-noindex".to_string()),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn error_pages_in_sitemap() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::write(dir.path().join("404.html"), GOOD_404).unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url><url><loc>https://example.com/404/</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let cfg = r#"{"site":{"base_url":"https://example.com"},"error_pages":{"enabled":true}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-in-sitemap"]);
+}
+
+#[test]
+fn error_pages_not_wired_in_wrangler() {
+    let proj = TempDir::new().unwrap();
+    let dist = proj.path().join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    write_valid_page(&dist, "index.html", "Home", "Home", "/");
+    fs::write(dist.join("404.html"), GOOD_404).unwrap();
+    let cfg = serde_json::json!({
+        "error_pages": {"enabled": true},
+        "project_root": proj.path().to_str().unwrap(),
+    })
+    .to_string();
+
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\nnot_found_handling = \"404-page\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert!(error_page_ids(&json).is_empty());
+
+    fs::remove_file(proj.path().join("wrangler.toml")).unwrap();
+    fs::write(
+        proj.path().join("wrangler.jsonc"),
+        "{ // c\n \"assets\": { \"directory\": \"./dist\", \"not_found_handling\": \"single-page-application\" } }",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+}
