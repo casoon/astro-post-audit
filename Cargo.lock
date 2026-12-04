@@ -4,24 +4,24 @@ version = 4
 
 [[package]]
 name = "a11y-dom"
-version = "0.28.2"
+version = "0.31.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "758dc9048021dcc84d416e911fa9809ecbb41edae5c0b2905dad6266520435ac"
+checksum = "71ec8e3bbbffabd4ddf45a2cb470daa132724fe054564b2b72009c90559f9e24"
 
 [[package]]
 name = "a11y-report"
-version = "0.28.2"
+version = "0.31.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d64da4e0305059cdd73199d89da83ceb7f153d4373d5fd10aafc768834415f50"
+checksum = "8e80883b9ef492a4fb7b7945f9cc856496b8d126432b76a3dc37301f3e9d94e1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "a11y-rules"
-version = "0.28.2"
+version = "0.31.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59e43af3e20072a66d1d62c775faecfcc1358c320eb97e70383044de68f3da2a"
+checksum = "da8394de6860507e9c5f35a57ca28a8d9b6f310169ea7870bf90947da1d81071"
 dependencies = [
  "a11y-dom",
  "a11y-report",
@@ -50,9 +50,9 @@ dependencies = [
 
 [[package]]
 name = "accname"
-version = "0.28.2"
+version = "0.31.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a91abdd3c7035a48107051591cd91bb055e2a92b1c7ade63b6e1f4e84052fd6"
+checksum = "24a0eb9d395d9ccecacebe563ac737f6e70b62d20812711d097b208e5de5953d"
 dependencies = [
  "a11y-dom",
 ]
@@ -865,9 +865,9 @@ dependencies = [
 
 [[package]]
 name = "csp-parse"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1cd2527b63dd3d6edbb8a0f251aa31bb52e81cc7ad37dc461d2974084fa5c33"
+checksum = "753c2d52fe6774eeb5f41b0d08d6e4b4e93c328c49849a5648abaed823efd234"
 
 [[package]]
 name = "css-tokenize"
@@ -1536,14 +1536,16 @@ dependencies = [
 
 [[package]]
 name = "html-conform"
-version = "0.3.4"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "979b9960a3828e191d483401a79a1f6ee346b480b642d8e27d82d4e354806afa"
+checksum = "57f8b5412e7934522b4bc1537268cb87e9ebaae9ed62faf2255df247efaea118"
 dependencies = [
+ "a11y-report",
  "csp-parse",
  "encoding_rs",
  "html5-parser",
- "media-query-parse 0.1.0",
+ "icu_normalizer",
+ "media-query-parse",
  "relax-ng",
  "schematron-engine",
  "serde",
@@ -1554,9 +1556,9 @@ dependencies = [
 
 [[package]]
 name = "html5-parser"
-version = "0.4.1"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38ffb819bfbd6e33f301804dfbdc4ef8f756e731be9dcea206a39eeada55a34f"
+checksum = "d15da9a5e1494203a9d220c38ad0b6b4ad3e3356dedcb5877f649534e5a278c5"
 
 [[package]]
 name = "html5ever"
@@ -2035,12 +2037,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
-
-[[package]]
-name = "media-query-parse"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f93a1e4247a741c4a1d80414a107c4ddae6302e41b783de3eabcfbceca71727c"
 
 [[package]]
 name = "media-query-parse"
@@ -2903,9 +2899,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "relax-ng"
-version = "0.2.3"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8af2d0324bcb3eb335927bce74d489dbacbf59a77286b7446ae1cd8e42ea7ae1"
+checksum = "a88b8e697b4ab20f6e158e5822c7df7b8760cc1678b56510bfd085e2a797353f"
 dependencies = [
  "regex",
  "roxmltree",
@@ -3094,9 +3090,9 @@ dependencies = [
 
 [[package]]
 name = "schematron-engine"
-version = "0.2.1"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d03d137c8f6fe46a110081ff99c95562c2dc22f1c9f10b06933cb457551857e"
+checksum = "9f8b9a75dcc0c14760a4a9653308717673ff94af0fef498be3a607175aa95c54"
 dependencies = [
  "roxmltree",
  "xpath-eval",
@@ -3504,12 +3500,12 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "style-cascade"
-version = "0.1.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9417d52ecde9ecdf07088082cd8cffe3e344e5c06bc7713265c89f8055f7c73"
+checksum = "d922d2fa1876bf555dfd8564b5295eacdfc9cfeaa687e62c1888b53a41a53b90"
 dependencies = [
  "a11y-dom",
- "media-query-parse 0.2.0",
+ "media-query-parse",
  "stylesheet-parse",
 ]
 
@@ -4265,9 +4261,9 @@ checksum = "cd223bc94c615fc02bf2f4bbc22a4a9bfe489c2add3ec10b1038df3aca44cac7"
 
 [[package]]
 name = "xpath-eval"
-version = "0.2.3"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05096d87ea0052f3820cc861b617d9af265574e18733064a8a011caa9e7f63bc"
+checksum = "a0e07c58bce5115b6c27a0d0096fe2d3ee728eca604d33626d06c8654d05173e"
 
 [[package]]
 name = "yoke"

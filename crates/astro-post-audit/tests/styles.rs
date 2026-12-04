@@ -174,13 +174,11 @@ fn rules_that_need_geometry_are_listed_as_not_run_not_as_findings() {
         .collect();
     assert!(!ids.contains(&"contrast/text-insufficient"), "{ids:?}");
     assert!(ids.contains(&"focus/obscured"), "{ids:?}");
-    // Kein Befund `focus/indicator-unmeasured`: Er trüge Schwere `high` und
+    // Kein `untested`-Befund am Fokus: Eine Host-Lücke trüge Schwere `high` und
     // ließe jeden Build scheitern.
-    assert!(!json["findings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|f| f["outcome"] == "untested" && f["rule_id"] == "focus/indicator-unmeasured"));
+    assert!(!json["findings"].as_array().unwrap().iter().any(
+        |f| f["outcome"] == "untested" && f["rule_id"].as_str().unwrap().starts_with("focus/")
+    ));
 }
 
 #[test]

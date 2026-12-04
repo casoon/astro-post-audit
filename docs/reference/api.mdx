@@ -114,6 +114,7 @@ rules: {
     fail_on_broken: true,               // Broken links are errors (not warnings)
     forbid_query_params_internal: true,  // Warn on ?query in internal links
     check_fragments: false,             // Validate #fragment targets exist
+    check_empty_fragments: false,       // Warn on non-navigating links (href="#", "", "javascript:")
     detect_orphan_pages: false,         // Warn about pages with no incoming links
     check_mixed_content: true,          // Warn on http:// in internal links
     max_url_depth: undefined,           // Warn when URL nesting depth exceeds this (e.g. 3)
@@ -196,6 +197,8 @@ rules: {
     require_og_url: false,              // Require og:url
     og_image_absolute_url: true,        // og:image must be an absolute URL
     require_twitter_image: false,       // Require twitter:image
+    require_og_image_alt: false,        // Require og:image:alt when og:image is present
+    require_twitter_image_alt: false,   // Require twitter:image:alt (or og:image:alt) when twitter:image is present
     twitter_card_valid_values: true,    // Validate twitter:card value against the spec
     og_title_consistency: false,        // Warn when og:title and <title> differ significantly
     check_image_exists: false,          // Verify a local og:image exists in dist
@@ -300,9 +303,9 @@ rules: {
     require_font_preload: true,         // Info when self-hosted fonts have no preload hint
   },
 
-  // Astro View Transitions checks — opt-in
+  // Astro View Transitions checks — default on, silent without transitions
   view_transitions: {
-    enabled: false,
+    enabled: true,
     check_duplicate_names: true,        // Error for duplicate transition:name values on one page
     check_external_reload: true,        // Info for external links missing data-astro-reload
   },
@@ -349,7 +352,12 @@ rules: {
 
   // Static meta-refresh redirect analysis
   redirects: {
-    enabled: false,                     // Links to redirect pages, redirect chains, loops
+    enabled: true,                      // Default on; links to redirect pages, chains, loops
+  },
+  // _headers cache rules vs. static asset directories (silent without a _headers file)
+  asset_cache: {
+    enabled: false,                     // no-cache-rule, hashed-without-immutable, unhashed-immutable
+    min_files: 3,                       // Directories with more files and no Cache-Control are reported
   },
   // Client-side JS bloat per route
   js_bloat: {
@@ -360,9 +368,15 @@ rules: {
   content_sync: {
     enabled: false,                     // Warn about src/content items with no build page
   },
+  // Root 404.html checks (read from dist directly, unaffected by filters.exclude)
+  error_pages: {
+    enabled: true,                      // 404 missing, sparse, not noindex, in sitemap, not wired in wrangler
+    min_words: 30,                      // Sparse threshold
+    min_links: 1,                       // Minimum internal links
+  },
   // Native HTML5 conformance validation (offline, via html-conform, vnu-comparable)
   html_validation: {
-    enabled: false,                     // Report HTML5 conformance findings
+    enabled: true,                      // Report HTML5 conformance findings (default on; false turns it off)
     max_per_page: 20,                   // Cap distinct findings reported per page
     cache: true,                        // Reuse results for pages whose HTML is unchanged
   },

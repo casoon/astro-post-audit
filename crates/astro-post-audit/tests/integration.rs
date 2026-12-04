@@ -619,6 +619,66 @@ fn links_broken_fragment_reported_without_known_routes() {
     );
 }
 
+fn write_empty_fragment_page(dir: &Path, body: &str) {
+    write_valid_page(dir, "index.html", "Home", "Home", "/");
+    fs::write(
+        dir.join("index.html"),
+        format!(
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Home</h1>{}</main><footer></footer></body></html>"#,
+            body
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn links_empty_fragment_reported_when_enabled() {
+    let dir = TempDir::new().unwrap();
+    write_empty_fragment_page(
+        dir.path(),
+        r##"<a href="#">Top</a><a href="">Nothing</a><a href="javascript:void(0)">Run</a>"##,
+    );
+    let (json, code) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"links":{"check_empty_fragments":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    let n = findings
+        .iter()
+        .filter(|f| f["rule_id"] == "links/empty-fragment")
+        .count();
+    assert_eq!(n, 3, "findings: {:?}", findings);
+    assert_eq!(code, 0, "warning must not fail the build");
+}
+
+#[test]
+fn links_empty_fragment_off_by_default() {
+    let dir = TempDir::new().unwrap();
+    write_empty_fragment_page(dir.path(), r##"<a href="#">Top</a>"##);
+    let (json, _) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let findings = json["findings"].as_array().unwrap();
+    assert!(!findings
+        .iter()
+        .any(|f| f["rule_id"] == "links/empty-fragment"));
+}
+
+#[test]
+fn links_empty_fragment_ignores_real_targets_and_missing_href() {
+    let dir = TempDir::new().unwrap();
+    write_empty_fragment_page(
+        dir.path(),
+        r##"<h2 id="x">X</h2><a href="#x">X</a><a name="y">anchor</a>"##,
+    );
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"links":{"check_empty_fragments":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(!findings
+        .iter()
+        .any(|f| f["rule_id"] == "links/empty-fragment"));
+}
+
 #[test]
 fn links_query_params() {
     let dir = TempDir::new().unwrap();
@@ -1056,7 +1116,7 @@ fn strict_mode_warnings_become_errors() {
     // Without strict: exit 0 (only warnings)
     let (_, _, code_normal) = run_audit(
         dir.path(),
-        r#"{"site":{"base_url":"https://example.com"},"format":"json"}"#,
+        r#"{"site":{"base_url":"https://example.com"},"format":"json","html_validation":{"enabled":false},"error_pages":{"enabled":false}}"#,
     );
     assert_eq!(code_normal, 0, "Warnings should exit 0 without strict");
 
@@ -1145,7 +1205,7 @@ fn config_exclude_filters_files() {
     // Config excludes 404.html and drafts/**
     let (json, code) = run_audit_json(
         dir.path(),
-        r#"{"site":{"base_url":"https://example.com"},"filters":{"exclude":["404.html","drafts/**"]}}"#,
+        r#"{"site":{"base_url":"https://example.com"},"filters":{"exclude":["404.html","drafts/**"]},"error_pages":{"enabled":false}}"#,
     );
     let findings = json["findings"].as_array().unwrap();
     assert!(
@@ -2636,7 +2696,7 @@ fn max_warnings_fails_when_threshold_exceeded() {
     ).unwrap();
     let (json, code) = run_audit_json(
         dir.path(),
-        r#"{"site":{"base_url":"https://example.com"},"max_warnings":0}"#,
+        r#"{"site":{"base_url":"https://example.com"},"max_warnings":0,"error_pages":{"enabled":false}}"#,
     );
     assert_eq!(json["summary"]["warnings"].as_u64(), Some(1));
     assert_eq!(code, 1, "max_warnings=0 should fail on any warning");
@@ -3195,7 +3255,10 @@ fn a11y_unreferenced_duplicate_id_is_not_reported() {
         dir.path().join("index.html"),
         r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1><div id="foo">First</div><div id="foo">Second</div></main><footer><a href="/">Home</a></footer></body></html>"#,
     ).unwrap();
-    let (json, code) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let (json, code) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":false},"error_pages":{"enabled":false}}"#,
+    );
     let findings = json["findings"].as_array().unwrap();
     assert!(
         !findings.iter().any(|f| f["rule_id"] == "ids/duplicate"),
@@ -3211,7 +3274,10 @@ fn a11y_duplicate_id_aria_ref() {
         dir.path().join("index.html"),
         r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1><span id="label">Label</span><span id="label">Dupe</span><button aria-labelledby="label">Click</button></main><footer><a href="/">Home</a></footer></body></html>"#,
     ).unwrap();
-    let (json, code) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let (json, code) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":false},"error_pages":{"enabled":false}}"#,
+    );
     let findings = json["findings"].as_array().unwrap();
     assert!(
         findings.iter().any(|f| f["rule_id"] == "ids/duplicate"),
@@ -4365,17 +4431,20 @@ fn mode_full_keeps_explicit_html_validation_enabled() {
 }
 
 #[test]
-fn html_validation_disabled_by_default() {
+fn html_validation_can_be_disabled() {
     let dir = TempDir::new().unwrap();
     fs::write(
         dir.path().join("index.html"),
         r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><main><h1 id="a" id="b">Test</h1></main></body></html>"#,
     ).unwrap();
-    let (json, _) = run_audit_json(dir.path(), r#"{"site":{"base_url":"https://example.com"}}"#);
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":false}}"#,
+    );
     let findings = json["findings"].as_array().unwrap();
     assert!(
         !findings.iter().any(|f| f["rule_id"] == "html/parser.html5"),
-        "HTML validation should be off unless explicitly enabled"
+        "HTML validation should be off with enabled: false"
     );
 }
 
@@ -4424,6 +4493,27 @@ fn html_validation_still_reports_author_style_as_first_body_child() {
                     .is_some_and(|message| message.contains("style"))
         }),
         "An author-provided style in body flow content must remain a conformance finding: {findings:?}"
+    );
+}
+
+#[test]
+fn html_validation_meta_csp_hash_source_is_not_a_warning() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><main><h1>Test</h1><script>console.log("hi")</script></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"html_validation":{"enabled":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "html/csp.meta-enforcement"),
+        "inline script allowed by a hash source must not surface as a finding: {findings:?}"
     );
 }
 
@@ -5807,4 +5897,418 @@ fn removed_duplicate_rule_ids_translate() {
             "an override on {old} also applies to {new}"
         );
     }
+}
+
+// ==========================================================================
+// Error pages (#132)
+// ==========================================================================
+
+fn error_page_ids(json: &serde_json::Value) -> Vec<String> {
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
+        .filter(|r| r.starts_with("error-pages/"))
+        .collect()
+}
+
+const GOOD_404: &str = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Not found</title></head><body><main><h1>Page not found</h1><p>The page you were looking for does not exist or has moved to a new address. Please check the address for typing errors, or use the link below to get back to the start page of this site and find what you need from there.</p><a href="/">Home</a></main></body></html>"#;
+
+#[test]
+fn error_pages_missing_even_with_exclude_filter_and_on_by_default() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    let (json, _) = run_audit_json(dir.path(), "{}");
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-missing"]);
+    let (json, _) = run_audit_json(dir.path(), r#"{"error_pages":{"enabled":false}}"#);
+    assert!(error_page_ids(&json).is_empty());
+
+    let cfg = r#"{"error_pages":{"enabled":true},"filters":{"exclude":["404.html"]}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-missing"]);
+}
+
+#[test]
+fn error_pages_good_404_is_clean_and_exclude_does_not_hide_problems() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::write(dir.path().join("404.html"), GOOD_404).unwrap();
+    let cfg = r#"{"error_pages":{"enabled":true},"filters":{"exclude":["404.html"]}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert!(error_page_ids(&json).is_empty(), "{json}");
+
+    fs::write(
+        dir.path().join("404.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>x</title></head><body><main><h1>Gone</h1></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    let ids = error_page_ids(&json);
+    assert!(
+        ids.contains(&"error-pages/404-sparse".to_string()),
+        "{ids:?}"
+    );
+    assert!(
+        ids.contains(&"error-pages/404-not-noindex".to_string()),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn error_pages_in_sitemap() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::write(dir.path().join("404.html"), GOOD_404).unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url><url><loc>https://example.com/404/</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let cfg = r#"{"site":{"base_url":"https://example.com"},"error_pages":{"enabled":true}}"#;
+    let (json, _) = run_audit_json(dir.path(), cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-in-sitemap"]);
+}
+
+#[test]
+fn error_pages_not_wired_in_wrangler() {
+    let proj = TempDir::new().unwrap();
+    let dist = proj.path().join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    write_valid_page(&dist, "index.html", "Home", "Home", "/");
+    fs::write(dist.join("404.html"), GOOD_404).unwrap();
+    let cfg = serde_json::json!({
+        "error_pages": {"enabled": true},
+        "project_root": proj.path().to_str().unwrap(),
+    })
+    .to_string();
+
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\n[assets]\ndirectory = \"./dist\"\nnot_found_handling = \"404-page\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert!(error_page_ids(&json).is_empty());
+
+    fs::remove_file(proj.path().join("wrangler.toml")).unwrap();
+    fs::write(
+        proj.path().join("wrangler.jsonc"),
+        "{ // c\n \"assets\": { \"directory\": \"./dist\", \"not_found_handling\": \"single-page-application\" } }",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+}
+
+// ---- asset_cache (#133) ----
+
+fn asset_cache_dist(headers: Option<&str>) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::create_dir_all(dir.path().join("images")).unwrap();
+    for n in ["a", "b", "c", "d"] {
+        fs::write(dir.path().join(format!("images/{n}.png")), b"x").unwrap();
+    }
+    fs::create_dir_all(dir.path().join("_astro")).unwrap();
+    fs::write(dir.path().join("_astro/main.a1b2c3d4.js"), b"x").unwrap();
+    if let Some(h) = headers {
+        fs::write(dir.path().join("_headers"), h).unwrap();
+    }
+    dir
+}
+
+fn asset_cache_ids(dir: &TempDir) -> Vec<String> {
+    let (json, _) = run_audit_json(dir.path(), r#"{"asset_cache":{"enabled":true}}"#);
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
+        .filter(|id| {
+            matches!(
+                id.as_str(),
+                "assets/no-cache-rule"
+                    | "assets/hashed-without-immutable"
+                    | "assets/unhashed-immutable"
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn asset_cache_silent_without_headers_file() {
+    let dir = asset_cache_dist(None);
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
+#[test]
+fn asset_cache_disabled_by_default() {
+    let dir = asset_cache_dist(Some("/_astro/*\n  Cache-Control: max-age=60\n"));
+    let (json, _) = run_audit_json(dir.path(), "{}");
+    assert!(!json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["rule_id"] == "assets/hashed-without-immutable"));
+}
+
+#[test]
+fn asset_cache_no_cache_rule_for_uncovered_directory() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    ));
+    assert_eq!(asset_cache_ids(&dir), vec!["assets/no-cache-rule"]);
+}
+
+#[test]
+fn asset_cache_hashed_without_immutable() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=3600\n/images/*\n  Cache-Control: public, max-age=86400\n",
+    ));
+    assert_eq!(
+        asset_cache_ids(&dir),
+        vec!["assets/hashed-without-immutable"]
+    );
+}
+
+#[test]
+fn asset_cache_unhashed_immutable() {
+    let dir = asset_cache_dist(Some(
+        "/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    ));
+    let ids = asset_cache_ids(&dir);
+    assert!(ids.contains(&"assets/unhashed-immutable".to_string()));
+    assert!(!ids.contains(&"assets/hashed-without-immutable".to_string()));
+}
+
+#[test]
+fn asset_cache_later_rule_overrides_by_joining() {
+    // Both rules match /_astro/*: values are joined, so the later rule's
+    // max-age and immutable are present and the directory is fully covered.
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public\n/_astro/*.js\n  Cache-Control: max-age=31536000, immutable\n/images/*\n  Cache-Control: public, max-age=60\n",
+    ));
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
+#[test]
+fn asset_cache_detach_removes_earlier_value() {
+    // The splat sets an immutable cache for everything; the later rule detaches it
+    // for /images/*, which is then uncovered.
+    let dir = asset_cache_dist(Some(
+        "/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/*\n  ! Cache-Control\n",
+    ));
+    let ids = asset_cache_ids(&dir);
+    assert!(ids.contains(&"assets/no-cache-rule".to_string()));
+    assert!(!ids.contains(&"assets/unhashed-immutable".to_string()));
+}
+
+#[test]
+fn asset_cache_placeholder_pattern() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/:file\n  Cache-Control: public, max-age=60\n",
+    ));
+    // /images/a.png matches /images/:file, so the directory is covered.
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
+#[test]
+fn og_image_alt_missing() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta property="og:image" content="https://example.com/a.jpg"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_og_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/image-alt-missing"),
+        "opengraph/image-alt-missing should be reported"
+    );
+}
+
+#[test]
+fn og_image_alt_empty() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta property="og:image" content="https://example.com/a.jpg"><meta property="og:image:alt" content=" "></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_og_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/image-alt-missing"),
+        "opengraph/image-alt-missing should be reported"
+    );
+}
+
+#[test]
+fn og_image_alt_present_pass() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta property="og:image" content="https://example.com/a.jpg"><meta property="og:image:alt" content="A hero"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_og_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/image-alt-missing"),
+        "opengraph/image-alt-missing should be not reported"
+    );
+}
+
+#[test]
+fn og_image_alt_no_image_pass() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_og_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/image-alt-missing"),
+        "opengraph/image-alt-missing should be not reported"
+    );
+}
+
+#[test]
+fn og_image_alt_disabled_by_default() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta property="og:image" content="https://example.com/a.jpg"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/image-alt-missing"),
+        "opengraph/image-alt-missing should be not reported"
+    );
+}
+
+#[test]
+fn twitter_image_alt_missing() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta name="twitter:image" content="https://example.com/a.jpg"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_twitter_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/twitter-image-alt-missing"),
+        "opengraph/twitter-image-alt-missing should be reported"
+    );
+}
+
+#[test]
+fn twitter_image_alt_present_pass() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta name="twitter:image" content="https://example.com/a.jpg"><meta name="twitter:image:alt" content="A hero"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_twitter_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/twitter-image-alt-missing"),
+        "opengraph/twitter-image-alt-missing should be not reported"
+    );
+}
+
+#[test]
+fn twitter_image_alt_og_fallback_pass() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta name="twitter:image" content="https://example.com/a.jpg"><meta property="og:image:alt" content="A hero"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{"require_twitter_image_alt":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/twitter-image-alt-missing"),
+        "opengraph/twitter-image-alt-missing should be not reported"
+    );
+}
+
+#[test]
+fn twitter_image_alt_disabled_by_default() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><link rel="canonical" href="https://example.com/"><meta name="twitter:image" content="https://example.com/a.jpg"></head><body><header><nav><a href="/">Home</a></nav></header><main><h1>Test</h1></main><footer><a href="/">Home</a></footer></body></html>"#,
+    ).unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"opengraph":{}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(
+        !findings
+            .iter()
+            .any(|f| f["rule_id"] == "opengraph/twitter-image-alt-missing"),
+        "opengraph/twitter-image-alt-missing should be not reported"
+    );
+}
+
+#[test]
+fn text_run_prints_module_summary_line() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    let (_, stderr, _) = run_audit(dir.path(), "{}");
+    assert!(
+        stderr.contains("optional modules active; off: ") && stderr.contains("content_sync"),
+        "missing module summary:\n{stderr}"
+    );
+    assert!(!stderr.contains("off: html_validation"), "{stderr}");
 }

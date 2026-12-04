@@ -83,6 +83,8 @@ export interface RulesConfig {
         forbid_query_params_internal?: boolean;
         /** Validate that `#fragment` targets exist in the linked page. @default false */
         check_fragments?: boolean;
+        /** Warn on links that do not navigate (`href="#"`, `href=""`, `href="javascript:…"`). @default false */
+        check_empty_fragments?: boolean;
         /** Warn about pages with no incoming internal links (orphan pages). @default false */
         detect_orphan_pages?: boolean;
         /** Warn on `http://` in internal links (mixed content). @default true */
@@ -257,6 +259,10 @@ export interface RulesConfig {
         og_image_absolute_url?: boolean;
         /** Require `twitter:image` meta tag. @default false */
         require_twitter_image?: boolean;
+        /** Require `og:image:alt` when `og:image` is present. @default false */
+        require_og_image_alt?: boolean;
+        /** Require `twitter:image:alt` (or `og:image:alt` as fallback) when `twitter:image` is present. @default false */
+        require_twitter_image_alt?: boolean;
         /** Validate `twitter:card` value against the allowed set (`summary`, `summary_large_image`, `app`, `player`). @default true */
         twitter_card_valid_values?: boolean;
         /** Warn when `og:title` and `<title>` differ significantly in length. @default false */
@@ -450,8 +456,15 @@ export interface RulesConfig {
     };
     /** Static meta-refresh redirect analysis (links to redirects, chains, loops). */
     redirects?: {
-        /** Enable redirect analysis in dist output. @default false */
+        /** Enable redirect analysis in dist output. @default true */
         enabled?: boolean;
+    };
+    /** Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file. */
+    asset_cache?: {
+        /** Enable the cache-rule check. @default false */
+        enabled?: boolean;
+        /** Report directories with more than this many static files and no Cache-Control rule. @default 3 */
+        min_files?: number;
     };
     /** Client-side JavaScript bloat detection per route. */
     js_bloat?: {
@@ -468,6 +481,19 @@ export interface RulesConfig {
         /** Warn about content items with no corresponding build page. @default false */
         enabled?: boolean;
     };
+    /**
+     * Checks that the build ships a usable root `404.html`. Reads the file from
+     * the output directly, so `filters.exclude` does not hide it. The project
+     * root is passed automatically to read the Wrangler config.
+     */
+    error_pages?: {
+        /** Enable error page checks. @default true */
+        enabled?: boolean;
+        /** Report a 404.html with fewer words. @default 30 */
+        min_words?: number;
+        /** Report a 404.html with fewer internal links. @default 1 */
+        min_links?: number;
+    };
     /** Font loading and preloading optimization checks. */
     fonts?: {
         /** Enable font audit checks. @default false */
@@ -479,7 +505,7 @@ export interface RulesConfig {
     };
     /** View Transitions and Astro Client Router checks. */
     view_transitions?: {
-        /** Enable View Transitions audit checks. @default false */
+        /** Enable View Transitions audit checks. @default true */
         enabled?: boolean;
         /** Check for duplicate transition:name attributes. @default true */
         check_duplicate_names?: boolean;
@@ -488,7 +514,7 @@ export interface RulesConfig {
     };
     /** Native HTML5 conformance validation via html-conform (vnu-comparable, offline). */
     html_validation?: {
-        /** Report HTML5 conformance findings (tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). @default false */
+        /** Report HTML5 conformance findings (tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). Set `enabled: false` to turn it off. @default true */
         enabled?: boolean;
         /** Maximum distinct findings reported per page. @default 20 */
         max_per_page?: number;

@@ -353,8 +353,8 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                     stdinConfig.hints = { source_files: true };
                     stdinConfig.project_root = rootDir;
                 }
-                // content_sync needs the project root to locate src/content/.
-                if (resolvedRules.content_sync?.enabled && rootDir && !stdinConfig.project_root) {
+                // content_sync (opt-in) and error_pages (default on) need the project root (src/content/, Wrangler config).
+                if ((resolvedRules.content_sync?.enabled || resolvedRules.error_pages?.enabled !== false) && rootDir && !stdinConfig.project_root) {
                     stdinConfig.project_root = rootDir;
                 }
                 // Source analysis is opt-in: only then expose the project root to the binary.

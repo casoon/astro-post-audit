@@ -90,7 +90,7 @@ postAudit({
 
 ## Speed mode
 
-`mode` is orthogonal to `preset`: it's a speed switch, not a rule-set choice. On large sites, `rules.html_validation` (full HTML5 conformance validation, opt-in) can dominate build time — it runs a RELAX NG content-model check per page and scales with page count. `mode: 'fast'` disables it unconditionally, even if `rules.html_validation.enabled: true` is set elsewhere (e.g. inherited from a preset or a shared config), which makes it a safe one-line override for local/dev builds without touching the rest of the config. `mode: 'full'` (the default) leaves your config untouched.
+`mode` is orthogonal to `preset`: it's a speed switch, not a rule-set choice. On large sites, `rules.html_validation` (full HTML5 conformance validation, on by default) can dominate build time — it runs a RELAX NG content-model check per page and scales with page count. `mode: 'fast'` disables it unconditionally, even though it is enabled by default, which makes it a safe one-line override for local/dev builds without touching the rest of the config. `mode: 'full'` (the default) leaves your config untouched.
 
 ```js
 // astro.config.mjs
@@ -98,7 +98,7 @@ postAudit({
   preset: 'seo',
   mode: process.env.POST_AUDIT_FAST === '1' ? 'fast' : 'full',
   rules: {
-    html_validation: { enabled: true }, // still off when mode: 'fast'
+    html_validation: { max_per_page: 10 }, // still off when mode: 'fast'
   },
 })
 ```
@@ -442,6 +442,7 @@ lists every rule setting with its default. The package also exports a JSON Schem
 - **Sitemap** — Cross-reference with canonical URLs, stale entries, missing pages
 - **robots.txt** — Existence check, sitemap link, disallow-all detection, crawl-delay threshold, AI bot policy (citation bots such as PerplexityBot/OAI-SearchBot blocked, training bots such as GPTBot/CCBot allowed), noindex/Disallow contradiction, sitemap entries blocked by robots
 - **Redirects** — Static meta-refresh redirect chains, loops, and internal links that point at redirect pages
+- **Asset cache** *(opt-in)* — Reads a `_headers` file (Cloudflare/Netlify format, all matching rules applied in order, `! Name` detaches) and reports asset directories without a Cache-Control rule, fingerprinted files without a one-year `immutable` cache, and `immutable` on files without content hashes. Silent when there is no `_headers` file
 - **HTML** — `<html lang>`, `<title>`, viewport, meta description, heading hierarchy, native HTML5 conformance validation *(opt-in)*
 - **Accessibility** — img alt + alt-text quality heuristics, link/button names, form labels (including wrapping labels), generic link text, skip link, aria-hidden on focusable elements, landmark structure (`<main>`, `<nav>`, `<header>`, `<footer>`), duplicate IDs, WAI-ARIA role validation, text contrast from the stylesheets in `dist/` *(opt-in, see [Contrast](#contrast-computed-styles-without-a-browser))*
 - **Open Graph** — og:title, og:description, og:image (absolute URL + existence/dimensions/size), og:type, og:url, twitter:card (valid values), twitter:image, title consistency
@@ -467,7 +468,7 @@ lists every rule setting with its default. The package also exports a JSON Schem
 
 ### HTML5 conformance validation
 
-Enable `rules.html_validation.enabled` for offline content-model, parser, ARIA, attribute, and table validation. Astro's generated client-island runtime style (`astro-island,astro-slot,astro-static-slot{display:contents}`) is ignored automatically; other `<style>` elements in body content remain findings. Under the [current HTML standard](https://html.spec.whatwg.org/multipage/semantics.html#the-style-element), `<style>` is metadata content and belongs in `<head>` (or a `<noscript>` in `<head>`), even when it is the first child of a body-level container. In Astro and MDX, use Astro's normal component-scoped `<style>` handling instead of emitting a raw body-level `<style>` tag.
+`rules.html_validation` (on by default; set `enabled: false` to turn it off) runs offline content-model, parser, ARIA, attribute, and table validation. Astro's generated client-island runtime style (`astro-island,astro-slot,astro-static-slot{display:contents}`) is ignored automatically; other `<style>` elements in body content remain findings. Under the [current HTML standard](https://html.spec.whatwg.org/multipage/semantics.html#the-style-element), `<style>` is metadata content and belongs in `<head>` (or a `<noscript>` in `<head>`), even when it is the first child of a body-level container. In Astro and MDX, use Astro's normal component-scoped `<style>` handling instead of emitting a raw body-level `<style>` tag.
 
 Validation is the most expensive check on large sites, so results are cached per page in `node_modules/.cache/astro-post-audit/html-validation.json`, keyed by a hash of the page's HTML and the plugin version. An incremental build only validates the pages whose HTML changed; a layout change or a plugin update validates everything again. The cache stores the validator's raw output, so changing `max_per_page` or `severity` takes effect without a rerun. Without a persisted cache (e.g. a fresh CI checkout) every page is validated, as before: a cold run costs roughly 0.3–0.5 s per page, so about 1.5 minutes for 1,000 pages. In CI, persist `node_modules/.cache/astro-post-audit/` between runs (for example with `actions/cache`) to skip the unchanged pages. Set `rules.html_validation.cache: false` to switch it off; `debug: true` prints how many pages were validated and how many came from the cache.
 

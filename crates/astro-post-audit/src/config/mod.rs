@@ -104,8 +104,10 @@ pub struct Config {
     pub privacy_security: PrivacySecurityConfig,
     pub structured_data_graph: StructuredDataGraphConfig,
     pub redirects: RedirectsConfig,
+    pub asset_cache: AssetCacheConfig,
     pub js_bloat: JsBloatConfig,
     pub content_sync: ContentSyncConfig,
+    pub error_pages: ErrorPagesConfig,
     pub html_validation: HtmlValidationConfig,
     pub images: ImagesConfig,
     pub c2pa: C2paConfig,
@@ -211,6 +213,7 @@ pub struct LinksConfig {
     pub fail_on_broken: bool,
     pub forbid_query_params_internal: bool,
     pub check_fragments: bool,
+    pub check_empty_fragments: bool,
     pub detect_orphan_pages: bool,
     pub check_mixed_content: bool,
     /// Warn when a page's URL depth (path segments) exceeds this value. None = disabled.
@@ -316,6 +319,10 @@ pub struct OpenGraphConfig {
     pub og_image_absolute_url: bool,
     /// Require twitter:image meta tag. @default false
     pub require_twitter_image: bool,
+    /// Require og:image:alt when og:image is present. @default false
+    pub require_og_image_alt: bool,
+    /// Require twitter:image:alt (or og:image:alt as fallback) when twitter:image is present. @default false
+    pub require_twitter_image_alt: bool,
     /// Validate twitter:card value against allowed set. @default true
     pub twitter_card_valid_values: bool,
     /// Warn when og:title and <title> differ by more than 50% in length. @default false
@@ -650,11 +657,35 @@ pub struct StructuredDataGraphConfig {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct RedirectsConfig {
-    /// Analyze static meta-refresh redirects (chains, loops, links to redirect pages). @default false
+    /// Analyze static meta-refresh redirects (chains, loops, links to redirect pages). Silent without meta-refresh pages. @default true
     pub enabled: bool,
+}
+
+impl Default for RedirectsConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct AssetCacheConfig {
+    /// Compare the `_headers` cache rules with the static asset directories in dist. Silent without a `_headers` file. @default false
+    pub enabled: bool,
+    /// Report directories with more than this many static files and no Cache-Control rule. @default 3
+    pub min_files: usize,
+}
+
+impl Default for AssetCacheConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            min_files: 3,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -684,8 +715,29 @@ pub struct ContentSyncConfig {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
+pub struct ErrorPagesConfig {
+    /// Check that the build ships a usable root 404.html. @default true
+    pub enabled: bool,
+    /// Report a 404.html with fewer words. @default 30
+    pub min_words: usize,
+    /// Report a 404.html with fewer internal links. @default 1
+    pub min_links: usize,
+}
+
+impl Default for ErrorPagesConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            min_words: 30,
+            min_links: 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
 pub struct HtmlValidationConfig {
-    /// Report HTML5 conformance findings from `html-conform` (vnu-comparable: tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). @default false
+    /// Report HTML5 conformance findings from `html-conform` (vnu-comparable: tree construction, content-model schema, ARIA, attribute microsyntaxes, table integrity). @default true
     pub enabled: bool,
     /// Maximum distinct findings reported per page. @default 20
     pub max_per_page: Option<usize>,
@@ -698,7 +750,7 @@ pub struct HtmlValidationConfig {
 impl Default for HtmlValidationConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             max_per_page: Some(20),
             cache: true,
             cache_path: None,
@@ -777,7 +829,7 @@ impl Default for FontsConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct ViewTransitionsConfig {
-    /// Enable View Transitions audit checks. @default false
+    /// Enable View Transitions audit checks. Silent on pages without transition names or ClientRouter. @default true
     pub enabled: bool,
     /// Check for duplicate transition:name attributes. @default true when enabled
     pub check_duplicate_names: bool,
@@ -833,7 +885,7 @@ impl Default for SourceAnalysisConfig {
 impl Default for ViewTransitionsConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             check_duplicate_names: true,
             check_external_reload: true,
         }
@@ -900,6 +952,7 @@ impl Default for LinksConfig {
             fail_on_broken: true,
             forbid_query_params_internal: true,
             check_fragments: false,
+            check_empty_fragments: false,
             detect_orphan_pages: false,
             check_mixed_content: true,
             max_url_depth: None,
@@ -975,6 +1028,8 @@ impl Default for OpenGraphConfig {
             require_og_url: false,
             og_image_absolute_url: true,
             require_twitter_image: false,
+            require_og_image_alt: false,
+            require_twitter_image_alt: false,
             twitter_card_valid_values: true,
             og_title_consistency: false,
             check_image_exists: false,
@@ -1118,6 +1173,58 @@ impl Config {
         Ok(config)
     }
 
+    /// The modules that have an `enabled` switch, with their resolved state.
+    /// Always-on modules (seo, links, a11y_core, ...) are not listed.
+    pub fn module_states(&self) -> Vec<(&'static str, bool)> {
+        vec![
+            ("html_validation", self.html_validation.enabled),
+            ("redirects", self.redirects.enabled),
+            ("view_transitions", self.view_transitions.enabled),
+            ("error_pages", self.error_pages.enabled),
+            ("content_sync", self.content_sync.enabled),
+            ("asset_cache", self.asset_cache.enabled),
+            ("render_blocking", self.render_blocking.enabled),
+            ("privacy_security", self.privacy_security.enabled),
+            ("structured_data_graph", self.structured_data_graph.enabled),
+            ("i18n_audit", self.i18n_audit.enabled),
+            ("crawl_budget", self.crawl_budget.enabled),
+            ("fonts", self.fonts.enabled),
+            ("external_links", self.external_links.enabled),
+            ("js_bloat", self.js_bloat.enabled),
+            ("css_architecture", self.css_architecture.enabled),
+            ("c2pa", self.c2pa.enabled),
+            ("content_style", self.content_style.enabled),
+            ("ux_heuristics", self.ux_heuristics.enabled),
+            ("ai_visibility", self.ai_visibility.enabled),
+            ("source_analysis", self.source_analysis.enabled),
+            ("a11y.contrast", self.a11y.contrast),
+            ("go_live", self.go_live.enabled),
+        ]
+    }
+
+    /// One-line summary of the optional modules for the build output.
+    pub fn module_summary(&self) -> String {
+        let states = self.module_states();
+        let off: Vec<&str> = states
+            .iter()
+            .filter(|(_, on)| !on)
+            .map(|(n, _)| *n)
+            .collect();
+        let active = states.len() - off.len();
+        if off.is_empty() {
+            format!(
+                "post-audit: {active} of {} optional modules active",
+                states.len()
+            )
+        } else {
+            format!(
+                "post-audit: {active} of {} optional modules active; off: {} (set `debug: true` for the resolved config)",
+                states.len(),
+                off.join(", ")
+            )
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         if matches!(self.max_errors, Some(0)) {
             anyhow::bail!("max_errors must be greater than 0 when set");
@@ -1259,6 +1366,7 @@ impl Config {
                 "fail_on_broken": true,
                 "forbid_query_params_internal": true,
                 "check_fragments": true,
+                "check_empty_fragments": true,
                 "detect_orphan_pages": true,
                 "check_mixed_content": true
             },
@@ -1300,7 +1408,9 @@ impl Config {
                 "require_og_type": true,
                 "require_og_url": true,
                 "og_image_absolute_url": true,
-                "twitter_card_valid_values": true
+                "twitter_card_valid_values": true,
+                "require_og_image_alt": true,
+                "require_twitter_image_alt": true
             },
             "structured_data": {
                 "check_json_ld": true,
@@ -1348,6 +1458,24 @@ impl Config {
                 "enabled": true
             },
             "structured_data_graph": {
+                "enabled": true
+            },
+            "html_validation": {
+                "enabled": true
+            },
+            "redirects": {
+                "enabled": true
+            },
+            "view_transitions": {
+                "enabled": true
+            },
+            "error_pages": {
+                "enabled": true
+            },
+            "fonts": {
+                "enabled": true
+            },
+            "asset_cache": {
                 "enabled": true
             }
         })
@@ -1553,6 +1681,9 @@ impl Config {
                 "detect_duplicate_titles": true,
                 "detect_duplicate_descriptions": true,
                 "detect_duplicate_h1": true
+            },
+            "render_blocking": {
+                "enabled": true
             }
         })
     }
@@ -1615,5 +1746,81 @@ mod tests {
         assert!(!config.ai_visibility.enabled);
         assert!(!config.content_style.enabled);
         assert!(!config.source_analysis.enabled);
+    }
+
+    #[test]
+    fn deterministic_modules_are_on_by_default() {
+        let config = Config::from_json("{}").unwrap();
+        for name in [
+            "html_validation",
+            "redirects",
+            "view_transitions",
+            "error_pages",
+        ] {
+            let on = config
+                .module_states()
+                .iter()
+                .any(|(n, on)| *n == name && *on);
+            assert!(on, "{name} should be on by default");
+        }
+        assert!(!config.content_sync.enabled);
+        assert!(!config.asset_cache.enabled);
+        assert!(!config.js_bloat.enabled);
+        assert!(!config.css_architecture.enabled);
+    }
+
+    fn true_leaves(value: &serde_json::Value, path: String, out: &mut Vec<(String, bool)>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (k, v) in map {
+                    true_leaves(v, format!("{path}.{k}"), out);
+                }
+            }
+            serde_json::Value::Bool(b) => out.push((path, *b)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn preset_ladder_is_monotone() {
+        let ladder = ["relaxed", "standard", "production", "strict"];
+        let config_of = |p: &str| Config::from_json(&format!(r#"{{"preset":"{p}"}}"#)).unwrap();
+        let json_of = |p: &str| match p {
+            "relaxed" => Config::relaxed_preset_json(),
+            "standard" => Config::standard_preset_json(),
+            "production" => Config::production_preset_json(),
+            _ => Config::strict_preset_json(),
+        };
+        for pair in ladder.windows(2) {
+            let (lower, higher) = (pair[0], pair[1]);
+            let higher_states = config_of(higher).module_states();
+            for (name, on) in config_of(lower).module_states() {
+                if on {
+                    assert!(
+                        higher_states.iter().any(|(n, h)| *n == name && *h),
+                        "{name} is on in {lower} but off in {higher}"
+                    );
+                }
+            }
+            let (mut low, mut high) = (Vec::new(), Vec::new());
+            true_leaves(&json_of(lower), String::new(), &mut low);
+            true_leaves(&json_of(higher), String::new(), &mut high);
+            for (path, on) in low.iter().filter(|(_, on)| *on) {
+                let contradicted = high.iter().any(|(p, h)| p == path && *h != *on);
+                assert!(
+                    !contradicted,
+                    "{path} is true in {lower} but false in {higher}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn strict_enables_new_opt_in_rules() {
+        let c = Config::from_json(r#"{"preset":"strict"}"#).unwrap();
+        assert!(c.links.check_empty_fragments);
+        assert!(c.opengraph.require_og_image_alt);
+        assert!(c.opengraph.require_twitter_image_alt);
+        assert!(c.error_pages.enabled);
     }
 }

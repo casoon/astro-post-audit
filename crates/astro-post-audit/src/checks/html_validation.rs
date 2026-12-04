@@ -1,3 +1,7 @@
+// html-conform's own Finding type is deprecated in favour of `to_report()`; the
+// result cache stores it, so migrating is a separate change.
+#![allow(deprecated)]
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
@@ -161,6 +165,14 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             )> = Vec::new();
             let mut counts: HashMap<(String, String), usize> = HashMap::new();
             for finding in &raw {
+                // Hash sources in a meta CSP (Astro's `security.csp`) are not
+                // evaluated by html-conform: it reports "unknown" as Info.
+                // That is an untested input, not a problem with the page.
+                if finding.rule_id == "csp.meta-enforcement"
+                    && finding.severity == ConformSeverity::Info
+                {
+                    continue;
+                }
                 let key = (finding.rule_id.clone(), finding.message.clone());
                 if !counts.contains_key(&key) {
                     order.push((

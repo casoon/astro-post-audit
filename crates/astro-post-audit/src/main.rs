@@ -227,8 +227,10 @@ fn run() -> Result<i32> {
         ("fonts", checks::fonts::check_all),
         ("view_transitions", checks::view_transitions::check_all),
         ("redirects", checks::redirects::check_all),
+        ("asset_cache", checks::asset_cache::check_all),
         ("js_bloat", checks::js_bloat::check_all),
         ("content_sync", checks::content_sync::check_all),
+        ("error_pages", checks::error_pages::check_all),
         ("html_validation", checks::html_validation::check_all),
         ("source_analysis", checks::source_analysis::check_all),
     ];
@@ -414,6 +416,10 @@ fn run() -> Result<i32> {
         rule_runs: checks::a11y_core::nicht_gelaufen(&config),
         inputs: site_index.styles.vermerke(),
     };
+    // One line on stderr so a build always shows which optional modules ran.
+    if !config.page_overview && !debug && matches!(format, report::Format::Text) {
+        eprintln!("{}", config.module_summary());
+    }
     let reporter = Reporter::new(format, color).with_run(run_info);
     reporter.print(&findings, &summary, benchmark_data.as_ref())?;
 

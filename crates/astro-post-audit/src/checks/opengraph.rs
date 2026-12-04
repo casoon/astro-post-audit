@@ -24,6 +24,10 @@ static TWITTER_SEL: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("meta[name='twitter:card']").expect("valid selector"));
 static TWITTER_IMAGE_SEL: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("meta[name='twitter:image']").expect("valid selector"));
+static OG_IMAGE_ALT_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[property='og:image:alt']").expect("valid selector"));
+static TWITTER_IMAGE_ALT_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[name='twitter:image:alt']").expect("valid selector"));
 static TITLE_SEL: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("title").expect("valid selector"));
 
@@ -41,6 +45,8 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         || og.require_og_url
         || og.og_image_absolute_url
         || og.require_twitter_image
+        || og.require_og_image_alt
+        || og.require_twitter_image_alt
         || og.twitter_card_valid_values
         || og.og_title_consistency
         || og.check_image_exists
@@ -238,6 +244,40 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 .with_severity(Severity::Medium)
 .at(Location::file(page.rel_path.clone()).with_selector("head"))
 .with_help("Add <meta name=\"twitter:image\" content=\"https://...\">"));
+                }
+            }
+
+            // og:image:alt / twitter:image:alt
+            let og_alt_present = social::is_present(
+                html.select(&OG_IMAGE_ALT_SEL)
+                    .next()
+                    .and_then(|el| el.value().attr("content")),
+            );
+
+            if og.require_og_image_alt
+                && social::is_present(og_image_content.as_deref())
+                && !og_alt_present
+            {
+                findings.push(Finding::fail("opengraph/image-alt-missing","og:image is set but og:image:alt is missing or empty")
+.with_severity(Severity::Medium)
+.at(Location::file(page.rel_path.clone()).with_selector("head"))
+.with_help("Add <meta property=\"og:image:alt\" content=\"...\"> describing the preview image"));
+            }
+
+            if og.require_twitter_image_alt {
+                let has_twitter_image = social::is_present(html
+                    .select(&TWITTER_IMAGE_SEL)
+                    .next()
+                    .and_then(|el| el.value().attr("content")));
+                let has_twitter_alt = social::is_present(html
+                    .select(&TWITTER_IMAGE_ALT_SEL)
+                    .next()
+                    .and_then(|el| el.value().attr("content")));
+                if has_twitter_image && !has_twitter_alt && !og_alt_present {
+                    findings.push(Finding::fail("opengraph/twitter-image-alt-missing","twitter:image is set but twitter:image:alt is missing or empty (and no og:image:alt to fall back on)")
+.with_severity(Severity::Medium)
+.at(Location::file(page.rel_path.clone()).with_selector("head"))
+.with_help("Add <meta name=\"twitter:image:alt\" content=\"...\"> describing the preview image"));
                 }
             }
 

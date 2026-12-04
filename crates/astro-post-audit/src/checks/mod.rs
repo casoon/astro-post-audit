@@ -1,5 +1,6 @@
 pub mod a11y_core;
 pub mod ai_visibility;
+pub mod asset_cache;
 pub mod assets;
 pub mod c2pa;
 pub mod content_quality;
@@ -7,6 +8,7 @@ pub mod content_style;
 pub mod content_sync;
 pub mod crawl_budget;
 pub mod css_architecture;
+pub mod error_pages;
 pub mod external_links;
 pub mod fonts;
 pub mod golive;

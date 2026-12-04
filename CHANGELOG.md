@@ -6,10 +6,25 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Breaking
+
+- **Defaults:** `rules.html_validation`, `rules.redirects`, `rules.view_transitions` and `rules.error_pages` are now on by default. Existing projects will see new findings on their next build, for example `html/*` conformance findings and `error-pages/404-missing` on a site without `404.html`. To keep the old behaviour set `enabled: false` per module, e.g. `rules: { html_validation: { enabled: false } }`. `content_sync`, `asset_cache`, `external_links`, `js_bloat`, `css_architecture`, `a11y.contrast` and the heuristic modules stay opt-in (#135).
+- **Presets:** `strict` and `production` additionally enable `links.check_empty_fragments`, `opengraph.require_og_image_alt`, `opengraph.require_twitter_image_alt`, `fonts` and `asset_cache`; `standard` (and with it `production` and `strict`) now enables `render_blocking`, which `relaxed` already had. Builds on these presets can report new findings (#135).
+
+### Added
+
+- **Report:** every text-format run prints one line on stderr with the number of optional modules that are active and the ones that are off; `debug: true` prints the resolved config (#135).
+
+- **Error pages:** new opt-in `rules.error_pages` module checks the root `404.html` of the build output: `error-pages/404-missing`, `404-sparse`, `404-not-noindex`, `404-in-sitemap` and `404-not-wired` (Wrangler `assets.not_found_handling`). The file is read from the output directly, so `filters.exclude: ['404.html']` does not hide it (#132).
+- **Asset cache:** opt-in `rules.asset_cache` reads the `_headers` file in `dist/` and reports asset directories without a Cache-Control rule (`assets/no-cache-rule`), fingerprinted files without a one-year `immutable` cache (`assets/hashed-without-immutable`) and `immutable` on files without content hashes (`assets/unhashed-immutable`). Silent without a `_headers` file (#133).
+- **Links:** new rule `links/empty-fragment` (warning) reports links that do not navigate (`href="#"`, `href=""`, `href="javascript:…"`) and points to `<button type="button">`. Opt in with `links.check_empty_fragments` (default `false`) (#130).
+- **Open Graph:** `opengraph/image-alt-missing` and `opengraph/twitter-image-alt-missing` report a preview image without alternative text; enable them with `opengraph.require_og_image_alt` and `opengraph.require_twitter_image_alt` (#131).
+
 ### Changed
 
+- **Presets:** the ladder is monotone, `strict` ⊇ `production` ⊇ `standard` ⊇ `relaxed`; a unit test enforces it (#135).
 - **Pages:** the project site uses the current shared theme (0.22.1).
-
+- **Accessibility and HTML validation:** the barrierlab crates are updated (`a11y-*` and `accname` 0.28 to 0.31, `html-conform` 0.3 to 0.9, `style-cascade` 0.1 to 0.4); new findings may appear on existing pages, for example from the ACT-aligned rules and the stricter schema and parser checks (#120). A meta CSP with hash sources no longer produces an `html/csp.meta-enforcement` finding, since hash matching is not evaluated.
 
 ## [0.11.1] - 2026-11-30
 
