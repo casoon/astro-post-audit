@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributors:** `scripts/bench-compare.sh` generates a static site with planted defects and compares run time, peak memory and detected defects with lychee, htmltest, linkinator and html-validate; results are in the README under [Comparison with other tools](https://github.com/casoon/astro-post-audit#comparison-with-other-tools) (#121).
+
 ## [0.12.0] - 2026-12-04
 
 ### Breaking
