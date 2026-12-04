@@ -457,6 +457,13 @@ export interface RulesConfig {
     /** Enable redirect analysis in dist output. @default false */
     enabled?: boolean;
   };
+  /** Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file. */
+  asset_cache?: {
+    /** Enable the cache-rule check. @default false */
+    enabled?: boolean;
+    /** Report directories with more than this many static files and no Cache-Control rule. @default 3 */
+    min_files?: number;
+  };
   /** Client-side JavaScript bloat detection per route. */
   js_bloat?: {
     /** Enable JS bloat detection. @default false */

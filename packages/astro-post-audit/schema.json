@@ -874,6 +874,23 @@
                     },
                     "type": "object"
                 },
+                "asset_cache": {
+                    "additionalProperties": false,
+                    "description": "Compare the `_headers` cache rules (Cloudflare/Netlify) with the static asset directories in dist. Silent without a `_headers` file.",
+                    "properties": {
+                        "enabled": {
+                            "default": false,
+                            "description": "Enable the cache-rule check.",
+                            "type": "boolean"
+                        },
+                        "min_files": {
+                            "default": 3,
+                            "description": "Report directories with more than this many static files and no Cache-Control rule.",
+                            "type": "number"
+                        }
+                    },
+                    "type": "object"
+                },
                 "redirects": {
                     "additionalProperties": false,
                     "description": "Static meta-refresh redirect analysis (links to redirects, chains, loops).",

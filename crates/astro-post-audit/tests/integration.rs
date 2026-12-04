@@ -5808,3 +5808,115 @@ fn removed_duplicate_rule_ids_translate() {
         );
     }
 }
+
+// ---- asset_cache (#133) ----
+
+fn asset_cache_dist(headers: Option<&str>) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::create_dir_all(dir.path().join("images")).unwrap();
+    for n in ["a", "b", "c", "d"] {
+        fs::write(dir.path().join(format!("images/{n}.png")), b"x").unwrap();
+    }
+    fs::create_dir_all(dir.path().join("_astro")).unwrap();
+    fs::write(dir.path().join("_astro/main.a1b2c3d4.js"), b"x").unwrap();
+    if let Some(h) = headers {
+        fs::write(dir.path().join("_headers"), h).unwrap();
+    }
+    dir
+}
+
+fn asset_cache_ids(dir: &TempDir) -> Vec<String> {
+    let (json, _) = run_audit_json(dir.path(), r#"{"asset_cache":{"enabled":true}}"#);
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
+        .filter(|id| {
+            matches!(
+                id.as_str(),
+                "assets/no-cache-rule"
+                    | "assets/hashed-without-immutable"
+                    | "assets/unhashed-immutable"
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn asset_cache_silent_without_headers_file() {
+    let dir = asset_cache_dist(None);
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
+#[test]
+fn asset_cache_disabled_by_default() {
+    let dir = asset_cache_dist(Some("/_astro/*\n  Cache-Control: max-age=60\n"));
+    let (json, _) = run_audit_json(dir.path(), "{}");
+    assert!(!json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["rule_id"] == "assets/hashed-without-immutable"));
+}
+
+#[test]
+fn asset_cache_no_cache_rule_for_uncovered_directory() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    ));
+    assert_eq!(asset_cache_ids(&dir), vec!["assets/no-cache-rule"]);
+}
+
+#[test]
+fn asset_cache_hashed_without_immutable() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=3600\n/images/*\n  Cache-Control: public, max-age=86400\n",
+    ));
+    assert_eq!(
+        asset_cache_ids(&dir),
+        vec!["assets/hashed-without-immutable"]
+    );
+}
+
+#[test]
+fn asset_cache_unhashed_immutable() {
+    let dir = asset_cache_dist(Some(
+        "/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    ));
+    let ids = asset_cache_ids(&dir);
+    assert!(ids.contains(&"assets/unhashed-immutable".to_string()));
+    assert!(!ids.contains(&"assets/hashed-without-immutable".to_string()));
+}
+
+#[test]
+fn asset_cache_later_rule_overrides_by_joining() {
+    // Both rules match /_astro/*: values are joined, so the later rule's
+    // max-age and immutable are present and the directory is fully covered.
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public\n/_astro/*.js\n  Cache-Control: max-age=31536000, immutable\n/images/*\n  Cache-Control: public, max-age=60\n",
+    ));
+    assert!(asset_cache_ids(&dir).is_empty());
+}
+
+#[test]
+fn asset_cache_detach_removes_earlier_value() {
+    // The splat sets an immutable cache for everything; the later rule detaches it
+    // for /images/*, which is then uncovered.
+    let dir = asset_cache_dist(Some(
+        "/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/*\n  ! Cache-Control\n",
+    ));
+    let ids = asset_cache_ids(&dir);
+    assert!(ids.contains(&"assets/no-cache-rule".to_string()));
+    assert!(!ids.contains(&"assets/unhashed-immutable".to_string()));
+}
+
+#[test]
+fn asset_cache_placeholder_pattern() {
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/:file\n  Cache-Control: public, max-age=60\n",
+    ));
+    // /images/a.png matches /images/:file, so the directory is covered.
+    assert!(asset_cache_ids(&dir).is_empty());
+}

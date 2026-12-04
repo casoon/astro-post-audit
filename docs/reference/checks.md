@@ -37,6 +37,7 @@ signals) and `structured_data_graph` (cross-page JSON-LD entity conflicts).
 | --- | --- | --- |
 | HTML5 conformance | `rules.html_validation.enabled` | Content model, parser, ARIA, attributes, tables, offline |
 | External links | `rules.external_links.enabled` | HEAD requests for 2xx, with domain filter and concurrency limit |
+| Asset cache | `rules.asset_cache.enabled` | `_headers` Cache-Control rules vs. asset directories (Cloudflare/Netlify format) |
 | Redirects | `rules.redirects.enabled` | Meta-refresh chains and loops, links to redirect pages |
 | JS weight | `rules.js_bloat.enabled` | Local client JavaScript per route |
 | Fonts | `rules.fonts.enabled` | Font-loading hints |

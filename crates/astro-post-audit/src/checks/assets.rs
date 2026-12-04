@@ -222,7 +222,7 @@ fn check_hashed_filenames(index: &SiteIndex, _config: &Config) -> Vec<Finding> {
 /// Check if a filename contains a hash segment (8+ alphanumeric chars) before the extension.
 /// Matches patterns like: `main.a1b2c3d4.js`, `style-DfQ4EE2a.css`, `chunk.abc12345.mjs`.
 /// Astro emits hashed bundles under `/_astro/` — recognize that prefix as already hashed.
-fn has_hash_in_filename(path: &str) -> bool {
+pub(crate) fn has_hash_in_filename(path: &str) -> bool {
     let clean = path.split('?').next().unwrap_or(path);
     let clean = clean.split('#').next().unwrap_or(clean);
     if clean.contains("/_astro/") {

@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Asset cache:** opt-in `rules.asset_cache` reads the `_headers` file in `dist/` and reports asset directories without a Cache-Control rule (`assets/no-cache-rule`), fingerprinted files without a one-year `immutable` cache (`assets/hashed-without-immutable`) and `immutable` on files without content hashes (`assets/unhashed-immutable`). Silent without a `_headers` file (#133).
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.22.1).
