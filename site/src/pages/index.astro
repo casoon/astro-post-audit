@@ -152,7 +152,7 @@ const alternates = [
       },
       {
         q: 'Does it replace a browser-based tool like Lighthouse?',
-        a: "No. It never runs a browser, so it can't measure runtime performance or anything that needs layout — those show up in the report as capability_missing rather than silently passing. Text contrast is the exception: opt in with rules.a11y.contrast and it is computed from the stylesheets in dist/. It covers SEO, links and static WCAG heuristics against what actually shipped.",
+        a: "No. It never runs a browser, so it can't measure runtime performance or anything that needs layout — those show up in the report as capability_missing rather than silently passing. Text contrast is the exception: it is computed from the stylesheets in dist/ (rules.a11y.stylesheets, on by default). It covers SEO, links and static WCAG heuristics against what actually shipped.",
       },
     ]}
   />

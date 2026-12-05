@@ -5249,6 +5249,30 @@ fn ai_visibility_reports_broken_llms_txt_links() {
 }
 
 #[test]
+fn ai_visibility_llms_full_source_lines() {
+    // #143: only URL values after `Source:` are link targets; prose such as
+    // "Source: not public." in a page's text is not.
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::write(
+        dir.path().join("llms-full.txt"),
+        "# Site\n\n# Home\n\nSource: /\n\nSource: not public.\n\n# Gone\n\nSource: /gone/\n",
+    )
+    .unwrap();
+
+    let (json, _) = run_audit_json(dir.path(), r#"{"ai_visibility":{"enabled":true}}"#);
+    let broken: Vec<String> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == "ai-visibility/llms-txt-broken-link")
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(broken.len(), 1, "{broken:?}");
+    assert!(broken[0].contains("'/gone/'"));
+}
+
+#[test]
 fn html_format_renders_html_to_stdout() {
     let dir = TempDir::new().unwrap();
     write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
@@ -6099,6 +6123,16 @@ fn asset_cache_hashed_without_immutable() {
         asset_cache_ids(&dir),
         vec!["assets/hashed-without-immutable"]
     );
+}
+
+#[test]
+fn asset_cache_plain_word_is_not_hashed() {
+    // #141: `helpdesk` (8 letters) was taken for a content hash.
+    let dir = asset_cache_dist(Some(
+        "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n/images/*\n  Cache-Control: public, max-age=86400\n",
+    ));
+    fs::write(dir.path().join("images/helpdesk.webp"), b"x").unwrap();
+    assert!(asset_cache_ids(&dir).is_empty());
 }
 
 #[test]

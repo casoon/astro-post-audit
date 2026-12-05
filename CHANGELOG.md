@@ -14,10 +14,20 @@ reconstructed from the git history and the README release notes.
 
 - **Severity:** a `severity` key ending in `*` covers every rule id with that prefix, e.g. `{ "contrast/*": "warning" }`; an exact id wins over a prefix.
 
+## [0.12.1] - 2026-12-05
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.23.2).
+- **Contributors:** the release workflow publishes the crate to crates.io through trusted publishing, after the GitHub release and approved in the `crates-io` environment, instead of a manual `cargo publish` before the tag; `cargo package` runs in the verify job.
 - **Contributors:** `scripts/bench-compare.sh` generates a static site with planted defects and compares run time, peak memory and detected defects with lychee, htmltest, linkinator and html-validate; results are in the README under [Comparison with other tools](https://github.com/casoon/astro-post-audit#comparison-with-other-tools) (#121).
+
+### Fixed
+
+- **AI visibility:** only a URL after `Source:` in `llms.txt` and `llms-full.txt` counts as a link, so a sentence such as "Source: not public." in a page's text no longer reports `ai-visibility/llms-txt-broken-link` (#143).
+- **Assets and asset cache:** a file name segment counts as a content hash only if it has a digit or an uppercase letter inside it, so plain words such as `helpdesk.webp` or `rostock-stadthafen.webp` are no longer taken for hashed files in `assets/hashed-without-immutable` and the other `assets/*` checks (#141).
+- **Build gating:** `failOn: 'errors'` no longer fails the build on warnings with the `strict` and `production` presets; set `strict: true` to keep that (#145).
+- **Report:** on Astro 7 server builds the log names the audited `dist/client/` instead of claiming it is missing (#144).
 
 ## [0.12.0] - 2026-12-04
 

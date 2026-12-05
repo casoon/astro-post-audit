@@ -646,8 +646,9 @@ export interface PostAuditOptions {
     writeBaseline?: boolean;
     /**
      * Build fail strategy. Takes precedence over `throwOnError`. `'errors'`: fail on errors only
-     * (default when `throwOnError` is true). `'warnings'`: fail on any warning or error
-     * (always implies `strict`). `'never'`: never fail the build.
+     * (default when `throwOnError` is true), also with the `production` and `strict` presets, whose
+     * strict mode it switches off unless `strict: true` is set. `'warnings'`: fail on any warning or
+     * error (always implies `strict`). `'never'`: never fail the build.
      */
     failOn?: "never" | "errors" | "warnings";
     /** Fail the build if the warning count exceeds this number. Activates build gating unless `failOn` is `"never"`. */

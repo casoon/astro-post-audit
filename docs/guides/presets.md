@@ -21,7 +21,7 @@ postAudit({
 | Preset | What it enables |
 | --- | --- |
 | `standard` | Broad quality checks (plus render blocking): canonical self-reference, heading gaps, meta description, Open Graph and Twitter card validation, accessibility, image dimensions and lazy loading, fragments, sitemap, `target="_blank"`, hreflang, assets, JSON-LD, duplicate titles, descriptions and H1s. Warnings stay warnings. |
-| `strict` | `standard` plus orphan pages, extended robots.txt, inline-script warnings, OG type/url, structured data completeness, empty fragments, Open Graph and Twitter image alt, i18n audit, crawl budget, privacy/security, structured data graph, fonts, asset cache and every module that is on by default. Warnings become errors. |
+| `strict` | `standard` plus orphan pages, extended robots.txt, inline-script warnings, OG type/url, structured data completeness, empty fragments, Open Graph and Twitter image alt, i18n audit, crawl budget, privacy/security, structured data graph, fonts, asset cache and every module that is on by default. Warnings become errors, unless `failOn: 'errors'` is set. |
 | `production` | Alias for `strict`. |
 | `seo` | Canonical, HTML basics, Open Graph, JSON-LD syntax, sitemap. |
 | `accessibility` | `lang`, title, viewport, heading hierarchy, the full accessibility rule set, fragments. |

@@ -4,9 +4,10 @@ name: Release
 # release and publishes the npm package through trusted publishing: the last job
 # exchanges a GitHub OIDC token for npm, so no npm token is stored anywhere, and
 # the package gets a provenance statement. It runs in the `npm` environment,
-# whose required reviewer has to approve it. Every archive also carries a signed
-# build provenance attestation. The crates.io package is still published by a
-# maintainer before the tag.
+# whose required reviewer has to approve it. The crate goes to crates.io the
+# same way: trusted publishing in the `crates-io` environment, again after the
+# release exists, because a published version cannot be replaced. Every archive
+# also carries a signed build provenance attestation.
 
 on:
   push:
@@ -47,6 +48,9 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
+
+      - name: Verify crate package
+        run: cargo package --locked -p astro-post-audit
 
       - name: Install npm dependencies without downloading a released binary
         working-directory: packages/astro-post-audit
@@ -211,3 +215,26 @@ jobs:
       - name: Publish
         working-directory: packages/astro-post-audit
         run: npm publish --access public
+
+  publish-crates:
+    name: Publish to crates.io
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Exchanges the GitHub OIDC token for a short-lived crates.io token.
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      - name: Publish
+        run: cargo publish --locked -p astro-post-audit
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
