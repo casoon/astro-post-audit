@@ -6,9 +6,11 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-05
+
 ### Breaking
 
-- **Accessibility:** `rules.a11y.contrast` is replaced by `rules.a11y.stylesheets`, which is on by default. Computed styles from `dist/` now feed `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and the other style-dependent rules on every build; contrast failures fail the build. The old option is ignored with a warning. To keep the old behaviour set `rules: { a11y: { stylesheets: false } }`; `mode: "fast"` switches it off as well. The AAA rule `contrast/text-enhanced` (7:1) is off by default and runs only when `severity` names it, e.g. `{ "contrast/text-enhanced": "warning" }`.
+- **Accessibility:** `rules.a11y.contrast` is replaced by `rules.a11y.stylesheets`, which is on by default: contrast, focus, reduced motion and the other style-dependent rules now run on every build, and contrast failures fail it. The old option is ignored with a warning; set `stylesheets: false` to switch the rules off (`mode: "fast"` does too). The AAA rule `contrast/text-enhanced` runs only when `severity` names it. Details: [Contrast](https://github.com/casoon/astro-post-audit#contrast-computed-styles-without-a-browser).
 
 ### Added
 
