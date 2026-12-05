@@ -16,6 +16,16 @@ reconstructed from the git history and the README release notes.
 
 - **Severity:** a `severity` key ending in `*` covers every rule id with that prefix, e.g. `{ "contrast/*": "warning" }`; an exact id wins over a prefix.
 
+### Removed
+
+- **View Transitions:** `view-transitions/missing-reload-hint` is gone: Astro's ClientRouter never intercepts links to another origin, so external links need no `data-astro-reload`. `rules.view_transitions.check_external_reload` is still accepted and has no effect (#154).
+
+### Fixed
+
+- **Crawl budget:** `mailto:`, `tel:` and `javascript:` links, same-page fragments and links to files such as `/doc.pdf` or `/logo.svg` no longer count as non-canonical URL variants or query variants (#148).
+- **HTML validation:** a problem that html-conform names under two rule ids at the same position, such as an unnecessary `rowgroup` role, is reported once (#153).
+- **Privacy and security:** `privacy-security/third-party-domains` counts only what the page loads (scripts, images and `srcset` candidates, media, frames, embeds, and `<link>` with a loading `rel` such as `stylesheet` or `preconnect`), no longer hyperlinks or the hosts of `rel="canonical"` and `rel="alternate"` (#152).
+
 ## [0.12.1] - 2026-12-05
 
 ### Changed

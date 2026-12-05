@@ -1236,7 +1236,6 @@
                         },
                         "check_external_reload": {
                             "default": true,
-                            "description": "Check for external links missing data-astro-reload when a persisted transition is present.",
                             "type": "boolean"
                         },
                         "enabled": {

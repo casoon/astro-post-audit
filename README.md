@@ -504,7 +504,7 @@ lists every rule setting with its default. The package also exports a JSON Schem
 - **AI Visibility** *(opt-in)* — LLM readability (word count, lang), citability (OG metadata, canonical, author schema), semantic structure, AI bot policy, and `llms.txt` / `llms-full.txt` link integrity
 - **UX Heuristics** *(opt-in)* — Missing CTAs, generic link text ("click here", "mehr"), missing trust signals (Impressum, Datenschutz, contact), link density, interactive element density
 - **Content Style** *(opt-in)* — Configurable heuristics for recurring "reads like AI" writing patterns: em-dash overuse, contrast-formula repetition ("nicht/kein X, sondern Y"), chatbot leftovers, uniform sentence rhythm
-- **View Transitions** *(opt-in)* — Duplicate `transition:name` values and Client Router external-link reload hints
+- **View Transitions** *(opt-in)* — Duplicate `transition:name` values on one page
 - **C2PA Provenance** *(opt-in)* — Local validation of embedded C2PA Content Credentials in JPEG, PNG, and WebP assets
 
 ### HTML5 conformance validation

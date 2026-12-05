@@ -164,6 +164,10 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 Option<html_conform::SourceLocation>,
             )> = Vec::new();
             let mut counts: HashMap<(String, String), usize> = HashMap::new();
+            // html-conform can report one problem under two rule ids with the same message
+            // at the same position (e.g. `assertion.roles.unnecessary-rowgroup` and
+            // `assertion.unnecessary-role-extra.rowgroup`, #153); the first id wins.
+            let mut first_rule_at: HashMap<(String, Option<String>), String> = HashMap::new();
             for finding in &raw {
                 // Hash sources in a meta CSP (Astro's `security.csp`) are not
                 // evaluated by html-conform: it reports "unknown" as Info.
@@ -172,6 +176,17 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                     && finding.severity == ConformSeverity::Info
                 {
                     continue;
+                }
+                let spot = (
+                    finding.message.clone(),
+                    finding.location.map(|location| location.to_string()),
+                );
+                match first_rule_at.get(&spot) {
+                    Some(rule_id) if *rule_id != finding.rule_id => continue,
+                    Some(_) => {}
+                    None => {
+                        first_rule_at.insert(spot, finding.rule_id.clone());
+                    }
                 }
                 let key = (finding.rule_id.clone(), finding.message.clone());
                 if !counts.contains_key(&key) {

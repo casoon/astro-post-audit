@@ -307,7 +307,7 @@ rules: {
   view_transitions: {
     enabled: true,
     check_duplicate_names: true,        // Error for duplicate transition:name values on one page
-    check_external_reload: true,        // Info for external links missing data-astro-reload
+    check_external_reload: true,        // Deprecated, no effect (ClientRouter never intercepts external links)
   },
 
   // Static Astro/Tailwind source analysis — opt-in (needs project root, passed automatically)
