@@ -12,11 +12,18 @@ reconstructed from the git history and the README release notes.
 - **Contributors:** the release workflow publishes the crate to crates.io through trusted publishing, after the GitHub release and approved in the `crates-io` environment, instead of a manual `cargo publish` before the tag; `cargo package` runs in the verify job.
 - **Contributors:** `scripts/bench-compare.sh` generates a static site with planted defects and compares run time, peak memory and detected defects with lychee, htmltest, linkinator and html-validate; results are in the README under [Comparison with other tools](https://github.com/casoon/astro-post-audit#comparison-with-other-tools) (#121).
 
+### Removed
+
+- **View Transitions:** `view-transitions/missing-reload-hint` is gone: Astro's ClientRouter never intercepts links to another origin, so external links need no `data-astro-reload`. `rules.view_transitions.check_external_reload` is still accepted and has no effect (#154).
+
 ### Fixed
 
 - **AI visibility:** only a URL after `Source:` in `llms.txt` and `llms-full.txt` counts as a link, so a sentence such as "Source: not public." in a page's text no longer reports `ai-visibility/llms-txt-broken-link` (#143).
 - **Assets and asset cache:** a file name segment counts as a content hash only if it has a digit or an uppercase letter inside it, so plain words such as `helpdesk.webp` or `rostock-stadthafen.webp` are no longer taken for hashed files in `assets/hashed-without-immutable` and the other `assets/*` checks (#141).
 - **Build gating:** `failOn: 'errors'` no longer fails the build on warnings with the `strict` and `production` presets; set `strict: true` to keep that (#145).
+- **Crawl budget:** `mailto:`, `tel:` and `javascript:` links, same-page fragments and links to files such as `/doc.pdf` or `/logo.svg` no longer count as non-canonical URL variants or query variants (#148).
+- **HTML validation:** a problem that html-conform names under two rule ids at the same position, such as an unnecessary `rowgroup` role, is reported once (#153).
+- **Privacy and security:** `privacy-security/third-party-domains` counts only what the page loads (scripts, images and `srcset` candidates, media, frames, embeds, and `<link>` with a loading `rel` such as `stylesheet` or `preconnect`), no longer hyperlinks or the hosts of `rel="canonical"` and `rel="alternate"` (#152).
 - **Report:** on Astro 7 server builds the log names the audited `dist/client/` instead of claiming it is missing (#144).
 
 ## [0.12.0] - 2026-12-04

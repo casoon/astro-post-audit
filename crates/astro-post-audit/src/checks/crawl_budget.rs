@@ -7,6 +7,35 @@ use crate::discovery::SiteIndex;
 use crate::normalize;
 use crate::report::{Finding, Location, Severity};
 
+/// Whether an internal href can point to a page with URL variants: not a non-HTTP scheme
+/// (`mailto:`, `tel:`, …), not a fragment on the same page, and not a file such as
+/// `/doc.pdf` or `/logo.svg`, which has no trailing-slash or `index.html` variant (#148).
+fn is_page_link(href: &str) -> bool {
+    let lower = href.trim().to_ascii_lowercase();
+    if lower.starts_with('#')
+        || ["mailto:", "tel:", "sms:", "javascript:", "data:", "blob:"]
+            .iter()
+            .any(|scheme| lower.starts_with(scheme))
+    {
+        return false;
+    }
+    let path = normalize::strip_fragment_and_query(&lower);
+    let last = path.rsplit('/').next().unwrap_or("");
+    match last.rsplit_once('.') {
+        // A file extension starts with a letter and is short (`pdf`, `svg`, `woff2`);
+        // `/release-1.2` stays a page.
+        Some((stem, ext))
+            if !stem.is_empty()
+                && ext.len() <= 5
+                && ext.starts_with(|c: char| c.is_ascii_alphabetic())
+                && ext.chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            matches!(ext, "html" | "htm")
+        }
+        _ => true,
+    }
+}
+
 pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     if !config.crawl_budget.enabled {
         return Vec::new();
@@ -20,7 +49,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         let mut non_canonical_variant_hrefs: HashSet<String> = HashSet::new();
 
         for href in &page.anchor_hrefs {
-            if !normalize::is_internal(href, index.base_url.as_deref()) {
+            if !normalize::is_internal(href, index.base_url.as_deref()) || !is_page_link(href) {
                 continue;
             }
             if normalize::has_query_params(href) {
@@ -175,6 +204,37 @@ fn check_meta_refresh_targets(
                     .with_help("Point redirects to existing canonical targets"),
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_page_link;
+
+    #[test]
+    fn page_links_and_others() {
+        for href in [
+            "/about/",
+            "/about/index.html",
+            "/about",
+            "../post/",
+            "/release-1.2",
+            "/?q=1",
+        ] {
+            assert!(is_page_link(href), "{href}");
+        }
+        for href in [
+            "mailto:info@example.com?subject=Hi",
+            "tel:+491234",
+            "javascript:void(0)",
+            "#main",
+            "/doc.pdf",
+            "/vendor/diagram.SVG",
+            "https://example.com/files/report.pdf?v=2",
+            "/fonts/inter.woff2",
+        ] {
+            assert!(!is_page_link(href), "{href}");
         }
     }
 }

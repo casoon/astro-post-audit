@@ -10,11 +10,6 @@ use crate::report::{Finding, Location, Severity};
 static TRANSITION_NAME_SEL: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse("[transition\\:name], [data-astro-transition-name]").expect("valid selector")
 });
-static EXTERNAL_LINK_SEL: LazyLock<Selector> = LazyLock::new(|| {
-    Selector::parse("a[href^='http://'], a[href^='https://']").expect("valid selector")
-});
-static CLIENT_ROUTER_SCRIPT_SEL: LazyLock<Selector> =
-    LazyLock::new(|| Selector::parse("[data-astro-transition-persist]").expect("valid selector"));
 
 pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     if !config.view_transitions.enabled {
@@ -46,25 +41,9 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 }
             }
 
-            // 2. Check for external links missing data-astro-reload only when a persisted
-            // transition proves that the page uses Astro's ClientRouter.
-            if config.view_transitions.check_external_reload {
-                let router_present = html.select(&CLIENT_ROUTER_SCRIPT_SEL).next().is_some();
-                if router_present {
-                    for link in html.select(&EXTERNAL_LINK_SEL) {
-                        let has_reload = link.value().attr("data-astro-reload").is_some();
-                        let href = link.value().attr("href").unwrap_or("");
-                        let target = link.value().attr("target").unwrap_or("");
-                        if !has_reload && target != "_blank" && !href.is_empty() {
-                            findings.push(Finding::fail("view-transitions/missing-reload-hint", format!("External link '{}' under ClientRouter missing data-astro-reload", href))
-.with_severity(Severity::Low)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
-.with_help("Add data-astro-reload to external links so the Client Router does not intercept external navigation.")
-.with_suggestion("data-astro-reload"));
-                        }
-                    }
-                }
-            }
+            // No check for `data-astro-reload` on external links: Astro's ClientRouter
+            // never intercepts cross-origin navigation (`location.origin !== to.origin`
+            // falls back to a full page load), so the attribute changes nothing there.
 
             findings
         })
