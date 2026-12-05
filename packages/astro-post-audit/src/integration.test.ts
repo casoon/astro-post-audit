@@ -337,6 +337,61 @@ describe("postAudit", () => {
     assert.equal(auditConfig?.strict, true);
   });
 
+  it("makes failOn errors switch off the strict mode of a preset", () => {
+    // #145: preset production turns strict on; failOn errors must not fail on warnings.
+    const configs: Record<string, unknown>[] = [];
+    const deps = {
+      existsSync: () => true,
+      readFileSync: () => "",
+      execFileSync: makeExecMock((_file, args, execOptions) => {
+        if (args[0] === "--help") return "Usage: ... --config-stdin ...";
+        configs.push(JSON.parse((execOptions as { input: string }).input) as Record<string, unknown>);
+        return "";
+      }),
+    };
+    for (const options of [
+      { preset: "production", failOn: "errors" },
+      { preset: "production", failOn: "errors", strict: true },
+      { preset: "production" },
+    ] as PostAuditOptions[]) {
+      const hook = postAudit({ site: "https://example.com", ...options }, deps).hooks[
+        "astro:build:done"
+      ] as Function;
+      hook({ dir: new URL("file:///tmp/dist/"), logger: makeLogger().logger });
+    }
+    assert.equal(configs[0].strict, false);
+    assert.equal(configs[1].strict, true);
+    assert.equal("strict" in configs[2], false);
+  });
+
+  it("audits Astro 7's client directory without reporting it missing", () => {
+    // #144: Astro 7 passes dist/client/ as dir for server builds.
+    const deps = {
+      existsSync: (path: unknown) => !String(path).endsWith("/client/client"),
+      readFileSync: () => "",
+      execFileSync: makeExecMock((_file, args) => {
+        if (args[0] === "--help") return "Usage: ... --config-stdin ...";
+        return "";
+      }),
+    };
+    const integration = postAudit({}, deps);
+    (integration.hooks["astro:config:done"] as Function)({
+      config: {
+        site: new URL("https://example.com"),
+        root: new URL("file:///tmp/site/"),
+        build: { client: new URL("file:///tmp/site/dist/client/") },
+      },
+      buildOutput: "server",
+    });
+    const { logger, info } = makeLogger();
+    (integration.hooks["astro:build:done"] as Function)({
+      dir: new URL("file:///tmp/site/dist/client/"),
+      logger,
+    });
+    assert.ok(info.includes("SSR/hybrid build detected: auditing static output in dist/client/"), info.join("\n"));
+    assert.ok(!info.some((line) => line.includes("no dist/client/ found")));
+  });
+
   it("expands groups.viz_alternatives and warn groups to current rule ids", () => {
     let auditConfig: Record<string, unknown> | undefined;
     const deps = {
