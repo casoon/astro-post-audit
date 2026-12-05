@@ -6,6 +6,14 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Breaking
+
+- **Accessibility:** `rules.a11y.contrast` is replaced by `rules.a11y.stylesheets`, which is on by default. Computed styles from `dist/` now feed `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and the other style-dependent rules on every build; contrast failures fail the build. The old option is ignored with a warning. To keep the old behaviour set `rules: { a11y: { stylesheets: false } }`; `mode: "fast"` switches it off as well. The AAA rule `contrast/text-enhanced` (7:1) is off by default and runs only when `severity` names it, e.g. `{ "contrast/text-enhanced": "warning" }`.
+
+### Added
+
+- **Severity:** a `severity` key ending in `*` covers every rule id with that prefix, e.g. `{ "contrast/*": "warning" }`; an exact id wins over a prefix.
+
 ## [0.12.1] - 2026-12-05
 
 ### Changed

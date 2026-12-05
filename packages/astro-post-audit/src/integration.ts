@@ -216,10 +216,10 @@ export interface RulesConfig {
     /** Run the display-mode convention rules (`viz/*`, `display/*`); see `groups.viz_alternatives`. @default false */
     viz_alternatives?: boolean;
     /**
-     * Compute styles from the stylesheets in `dist/` (linked, inline, local `@import`) and run the rules that need them: `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and others. Contrast is checked in the light scheme, and in the dark one when a stylesheet uses `prefers-color-scheme`. A stylesheet that is not on disk (remote URL, missing file) keeps the affected rules `untested`, with a note under `inputs` in the JSON report. Off by default: contrast failures have severity `high` and fail the build.
-     * @default false
+     * Compute styles from the stylesheets in `dist/` (linked, inline, local `@import`) and run the rules that need them: `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and others. Contrast is checked in the light scheme, and in the dark one when a stylesheet uses `prefers-color-scheme`. A stylesheet that is not on disk (remote URL, missing file) keeps the affected rules `untested`, with a note under `inputs` in the JSON report. To keep the other rules but not fail the build on contrast, set `severity: { "contrast/*": "warning" }`. The AAA rule `contrast/text-enhanced` (7:1) runs only when `severity` names it. Off under `mode: "fast"`.
+     * @default true
      */
-    contrast?: boolean;
+    stylesheets?: boolean;
   };
   /** Asset reference and size checks. */
   assets?: {
@@ -399,8 +399,9 @@ export interface RulesConfig {
     max_component_slots?: number;
   };
   /**
-   * Override severity per rule ID.
-   * @example `{ "html/title-too-long": "off", "a11y/img-alt": "error" }`
+   * Override severity per rule ID. A key ending in `*` covers every rule id with that prefix
+   * (`"contrast/*"`); an exact id wins over a prefix, a longer prefix over a shorter one.
+   * @example `{ "html/title-too-long": "off", "contrast/*": "warning" }`
    */
   severity?: Record<string, "error" | "warning" | "info" | "off">;
   /** External link checking (HEAD requests to verify URLs return 2xx). */
@@ -594,7 +595,7 @@ export interface PostAuditOptions {
     | "editorial";
   /**
    * Speed mode, orthogonal to `preset`. `"fast"` forcibly disables checks known to be
-   * expensive on large sites (currently `rules.html_validation`) no matter how they're
+   * expensive on large sites (currently `rules.html_validation` and `rules.a11y.stylesheets`) no matter how they're
    * configured — useful for local/dev builds. `"full"` runs everything as configured.
    * @default "full"
    */

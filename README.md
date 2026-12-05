@@ -485,7 +485,7 @@ lists every rule setting with its default. The package also exports a JSON Schem
 - **Redirects** — Static meta-refresh redirect chains, loops, and internal links that point at redirect pages
 - **Asset cache** *(opt-in)* — Reads a `_headers` file (Cloudflare/Netlify format, all matching rules applied in order, `! Name` detaches) and reports asset directories without a Cache-Control rule, fingerprinted files without a one-year `immutable` cache, and `immutable` on files without content hashes. Silent when there is no `_headers` file
 - **HTML** — `<html lang>`, `<title>`, viewport, meta description, heading hierarchy, native HTML5 conformance validation *(opt-in)*
-- **Accessibility** — img alt + alt-text quality heuristics, link/button names, form labels (including wrapping labels), generic link text, skip link, aria-hidden on focusable elements, landmark structure (`<main>`, `<nav>`, `<header>`, `<footer>`), duplicate IDs, WAI-ARIA role validation, text contrast from the stylesheets in `dist/` *(opt-in, see [Contrast](#contrast-computed-styles-without-a-browser))*
+- **Accessibility** — img alt + alt-text quality heuristics, link/button names, form labels (including wrapping labels), generic link text, skip link, aria-hidden on focusable elements, landmark structure (`<main>`, `<nav>`, `<header>`, `<footer>`), duplicate IDs, WAI-ARIA role validation, text contrast from the stylesheets in `dist/` *(see [Contrast](#contrast-computed-styles-without-a-browser))*
 - **Open Graph** — og:title, og:description, og:image (absolute URL + existence/dimensions/size), og:type, og:url, twitter:card (valid values), twitter:image, title consistency
 - **Structured Data** — JSON-LD syntax, semantics, duplicate type detection, property completeness (author, datePublished, image, publisher, breadcrumb positions …)
 - **Images** — Missing `width`/`height` attributes (CLS), missing `loading="lazy"`, missing `srcset`, modern format hints
@@ -782,8 +782,8 @@ translated on read, with one warning per id. Writing always uses the new ones.
 A finding carries two axes, never one merged number: `outcome` says how certain
 the statement is (`fail`, `review`, `pass`, `untested`), `severity` how heavy
 the problem is (`low` … `critical`). The JSON report also lists `rule_runs` for
-rules this tool could not serve at all — without `rules.a11y.contrast` there are
-no computed styles, so the contrast rules appear there with `capability_missing`
+rules this tool could not serve at all — with `rules.a11y.stylesheets: false` there
+are no computed styles, so the contrast rules appear there with `capability_missing`
 rather than silently counting as passed.
 
 Findings with outcome `review` are heuristic and need a human to confirm them; their
@@ -802,12 +802,8 @@ and on how many pages it occurs. Findings for level A and AA stay per page.
 
 Built output has all its CSS on disk, so the tool can compute styles itself with
 [`style-cascade`](https://crates.io/crates/style-cascade) from barrierlab: selector matching with
-specificity, inheritance, `var()`, `@media` and the browser's default styles. Enable it with
-`rules.a11y.contrast: true`. It is **off by default** (see below).
-
-```js
-astroPostAudit({ rules: { a11y: { contrast: true } } })
-```
+specificity, inheritance, `var()`, `@media` and the browser's default styles. This is on by
+default (`rules.a11y.stylesheets`) and off under `mode: "fast"`.
 
 What is read: `<link rel="stylesheet" href>` resolved against the page file or `dist/`
 (root-relative paths honour `site.base`), every `<style>`, and `@import` of a local file
@@ -830,11 +826,25 @@ What stays unchecked, and how it shows:
   listed in `rule_runs` as `capability_missing`, no per-page finding.
 - **JavaScript-built content and class-toggled themes** (`.dark` set by a script): not seen.
 
-Why it is opt-in: contrast failures have severity `high` and fail the build, so turning it on for
-everybody would break existing pipelines on upgrade, and every page with a remote stylesheet adds
-`untested` warnings that trip `strict`. It also adds AAA findings (`contrast/text-enhanced`, 7:1)
-that most sites do not need. Silence those with `severity: { 'contrast/text-enhanced': 'off' }`.
-The default will be reconsidered once the cascade has been run against more real sites.
+Contrast failures (`contrast/text-insufficient`) have severity `high` and fail the build. A page
+with a remote stylesheet adds `untested` warnings, which trip `strict`. A `severity` key ending
+in `*` covers a whole rule family; an exact id wins over it.
+
+The AAA rule `contrast/text-enhanced` (1.4.6, 7:1) is off by default. It runs when `severity`
+names it explicitly; a prefix such as `contrast/*` does not switch it on.
+
+```js
+astroPostAudit({
+  rules: {
+    severity: {
+      'contrast/*': 'warning',               // report contrast, don't fail the build on it
+      'contrast/text-enhanced': 'warning',   // also check AAA
+    },
+  },
+})
+```
+
+To skip computed styles entirely, set `rules: { a11y: { stylesheets: false } }`.
 
 ### Display-mode convention
 

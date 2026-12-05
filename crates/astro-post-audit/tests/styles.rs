@@ -1,4 +1,4 @@
-//! `a11y.contrast`: berechnete Stile aus den Stylesheets im Build.
+//! `a11y.stylesheets`: berechnete Stile aus den Stylesheets im Build.
 //!
 //! Die Seiten liegen in `tests/fixtures/styles`. Geprüft wird über das Binary,
 //! wie es der Astro-Integration begegnet.
@@ -35,11 +35,9 @@ fn ids(findings: &[&serde_json::Value]) -> Vec<String> {
         .collect()
 }
 
-const AN: &str = r#"{"a11y":{"contrast":true}}"#;
+const AN: &str = r#"{}"#;
 
-#[test]
-fn off_by_default_contrast_stays_not_run() {
-    let json = run("{}");
+fn assert_not_run(json: &serde_json::Value) {
     let alle: Vec<_> = json["findings"]
         .as_array()
         .unwrap()
@@ -53,6 +51,40 @@ fn off_by_default_contrast_stays_not_run() {
         .any(|r| r["rule_id"] == "contrast/text-insufficient"
             && r["not_run"] == "capability_missing"));
     assert!(json.get("inputs").is_none());
+}
+
+#[test]
+fn switched_off_contrast_stays_not_run() {
+    assert_not_run(&run(r#"{"a11y":{"stylesheets":false}}"#));
+}
+
+#[test]
+fn fast_mode_switches_stylesheets_off() {
+    assert_not_run(&run(r#"{"mode":"fast"}"#));
+}
+
+#[test]
+fn on_by_default() {
+    assert!(!contrast(&run("{}"), "index.html").is_empty());
+}
+
+#[test]
+fn severity_prefix_covers_a_rule_family() {
+    let json = run(r#"{"severity":{"contrast/*":"off"}}"#);
+    let alle: Vec<_> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"].as_str().unwrap().starts_with("contrast/"))
+        .collect();
+    assert!(alle.is_empty(), "{alle:?}");
+    // Eine genaue Kennung gewinnt gegen das Präfix.
+    let json = run(r#"{"severity":{"contrast/*":"off","contrast/text-insufficient":"warning"}}"#);
+    let f = contrast(&json, "index.html");
+    assert!(!f.is_empty());
+    assert!(f
+        .iter()
+        .all(|f| f["rule_id"] == "contrast/text-insufficient"));
 }
 
 #[test]
@@ -190,4 +222,20 @@ fn shared_stylesheet_notes_are_reported_once_with_a_page_count() {
         .filter(|n| n["subject"] == "/assets/not-built.css")
         .count();
     assert_eq!(n, 1);
+}
+
+#[test]
+fn aaa_contrast_runs_only_when_named_in_severity() {
+    let aaa = |json: &serde_json::Value| {
+        contrast(json, "enhanced.html")
+            .iter()
+            .filter(|f| f["rule_id"] == "contrast/text-enhanced")
+            .count()
+    };
+    assert_eq!(aaa(&run("{}")), 0);
+    assert_eq!(aaa(&run(r#"{"severity":{"contrast/*":"warning"}}"#)), 0);
+    assert_eq!(
+        aaa(&run(r#"{"severity":{"contrast/text-enhanced":"warning"}}"#)),
+        1
+    );
 }

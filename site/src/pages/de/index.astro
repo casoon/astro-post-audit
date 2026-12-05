@@ -162,7 +162,7 @@ const alternates = [
       },
       {
         q: 'Ersetzt es ein browserbasiertes Werkzeug wie Lighthouse?',
-        a: 'Nein. Es startet nie einen Browser und kann deshalb weder Laufzeit-Performance messen noch etwas prüfen, das Layout braucht. Solche Punkte stehen im Report als capability_missing, statt stillschweigend als bestanden zu gelten. Ausnahme ist der Textkontrast: Mit rules.a11y.contrast wird er aus den Stylesheets in dist/ berechnet. Abgedeckt sind SEO, Links und statische WCAG-Heuristiken, geprüft an dem, was tatsächlich ausgeliefert wurde.',
+        a: 'Nein. Es startet nie einen Browser und kann deshalb weder Laufzeit-Performance messen noch etwas prüfen, das Layout braucht. Solche Punkte stehen im Report als capability_missing, statt stillschweigend als bestanden zu gelten. Ausnahme ist der Textkontrast: Er wird aus den Stylesheets in dist/ berechnet (rules.a11y.stylesheets, standardmäßig an). Abgedeckt sind SEO, Links und statische WCAG-Heuristiken, geprüft an dem, was tatsächlich ausgeliefert wurde.',
       },
     ]}
   />
