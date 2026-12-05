@@ -9,6 +9,7 @@ reconstructed from the git history and the README release notes.
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.23.2).
+- **Contributors:** the release workflow publishes the crate to crates.io through trusted publishing, after the GitHub release and approved in the `crates-io` environment, instead of a manual `cargo publish` before the tag; `cargo package` runs in the verify job.
 - **Contributors:** `scripts/bench-compare.sh` generates a static site with planted defects and compares run time, peak memory and detected defects with lychee, htmltest, linkinator and html-validate; results are in the README under [Comparison with other tools](https://github.com/casoon/astro-post-audit#comparison-with-other-tools) (#121).
 
 ## [0.12.0] - 2026-12-04

@@ -889,11 +889,7 @@ Set `benchmark: true` to see a per-check timing breakdown — useful for identif
 
 ## Maintainer release process
 
-The tag workflow builds the binaries, attaches them to the GitHub release and publishes the npm package through npm trusted publishing. The last job waits in the `npm` environment until a maintainer approves it in the GitHub UI; no npm token exists anywhere, and the package gets a provenance statement. The crates.io package is published by a maintainer before the tag is pushed:
-
-```bash
-cargo publish --manifest-path crates/astro-post-audit/Cargo.toml
-```
+The tag workflow builds the binaries, attaches them to the GitHub release and then publishes the npm package and the crate through trusted publishing. The two publish jobs wait in the `npm` and `crates-io` environments until a maintainer approves them in the GitHub UI; no npm or crates.io token exists anywhere, and the npm package gets a provenance statement.
 
 The Cargo package, npm package, lockfiles and `vX.Y.Z` tag must use the same version. The release workflow rejects mismatches before building artifacts.
 
