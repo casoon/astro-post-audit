@@ -2443,6 +2443,53 @@ fn structured_data_graph_detects_cross_page_conflicts() {
         .any(|f| f["rule_id"] == "structured-data-graph/internal-url-missing"));
 }
 
+#[test]
+fn structured_data_graph_accepts_main_entity_of_page_stub() {
+    // #142: `mainEntityOfPage: {"@type": "WebPage", "@id": <this page>}` names the document the
+    // markup sits on. It is not a dangling reference; a typed stub to another page still is.
+    let dir = TempDir::new().unwrap();
+    let post_dir = dir.path().join("artikel").join("post");
+    fs::create_dir_all(&post_dir).unwrap();
+    fs::write(
+        post_dir.join("index.html"),
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post</title>
+  <link rel="canonical" href="https://example.com/artikel/post/">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://example.com/artikel/post/#article","headline":"Post","mainEntityOfPage":{"@type":"WebPage","@id":"https://example.com/artikel/post/"},"isPartOf":{"@type":"WebSite","@id":"https://example.com/elsewhere/"}}]}</script>
+</head>
+<body><h1>Post</h1></body>
+</html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"structured_data_graph":{"enabled":true}}"#,
+    );
+    let dangling: Vec<&str> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == "structured-data-graph/dangling-id")
+        .filter_map(|f| f["message"].as_str())
+        .collect();
+    assert!(
+        !dangling
+            .iter()
+            .any(|m| m.contains("'https://example.com/artikel/post/'")),
+        "self reference reported as dangling: {dangling:?}"
+    );
+    assert!(
+        dangling
+            .iter()
+            .any(|m| m.contains("'https://example.com/elsewhere/'")),
+        "typed stub to another page no longer reported: {dangling:?}"
+    );
+}
+
 // ==========================================================================
 // Canonical cluster detection
 // ==========================================================================

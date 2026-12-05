@@ -14,6 +14,10 @@ reconstructed from the git history and the README release notes.
 
 - **Severity:** a `severity` key ending in `*` covers every rule id with that prefix, e.g. `{ "contrast/*": "warning" }`; an exact id wins over a prefix.
 
+### Fixed
+
+- **Structured data graph:** `structured-data-graph/dangling-id` no longer reports a typed stub whose `@id` is the URL of the page it sits on, such as `"mainEntityOfPage": {"@type": "WebPage", "@id": "<this page>"}` from Article markup; it names the document itself. Stubs pointing at other pages and bare `@id` references are still checked (#142).
+
 ## [0.12.1] - 2026-12-05
 
 ### Changed
