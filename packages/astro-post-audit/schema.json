@@ -1351,7 +1351,7 @@
             "type": "boolean"
         },
         "failOn": {
-            "description": "Build fail strategy. Takes precedence over `throwOnError`. `'errors'`: fail on errors only\n(default when `throwOnError` is true). `'warnings'`: fail on any warning or error\n(always implies `strict`). `'never'`: never fail the build.",
+            "description": "Build fail strategy. Takes precedence over `throwOnError`. `'errors'`: fail on errors only\n(default when `throwOnError` is true), also with the `production` and `strict` presets, whose\nstrict mode it switches off unless `strict: true` is set. `'warnings'`: fail on any warning or\nerror (always implies `strict`). `'never'`: never fail the build.",
             "enum": [
                 "errors",
                 "never",

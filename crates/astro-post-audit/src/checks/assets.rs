@@ -219,8 +219,9 @@ fn check_hashed_filenames(index: &SiteIndex, _config: &Config) -> Vec<Finding> {
         .collect()
 }
 
-/// Check if a filename contains a hash segment (8+ alphanumeric chars) before the extension.
-/// Matches patterns like: `main.a1b2c3d4.js`, `style-DfQ4EE2a.css`, `chunk.abc12345.mjs`.
+/// Check if a filename contains a hash segment before the extension (see [`looks_like_hash`]).
+/// Matches patterns like: `main.a1b2c3d4.js`, `style-DfQ4EE2a.css`, `chunk.abc12345.mjs`, and
+/// not plain words such as `helpdesk.webp` or `rostock-stadthafen.webp`.
 /// Astro emits hashed bundles under `/_astro/` — recognize that prefix as already hashed.
 pub(crate) fn has_hash_in_filename(path: &str) -> bool {
     let clean = path.split('?').next().unwrap_or(path);
@@ -235,7 +236,7 @@ pub(crate) fn has_hash_in_filename(path: &str) -> bool {
     if parts.len() >= 3 {
         // Check segments between first and last (extension)
         for segment in &parts[1..parts.len() - 1] {
-            if segment.len() >= 8 && segment.chars().all(|c| c.is_ascii_alphanumeric()) {
+            if looks_like_hash(segment) {
                 return true;
             }
         }
@@ -248,12 +249,25 @@ pub(crate) fn has_hash_in_filename(path: &str) -> bool {
         filename.to_string()
     };
     for segment in stem.split('-') {
-        if segment.len() >= 8 && segment.chars().all(|c| c.is_ascii_alphanumeric()) {
+        if looks_like_hash(segment) {
             return true;
         }
     }
 
     false
+}
+
+/// A content hash: 8+ ASCII alphanumerics with a digit or an uppercase letter after the first
+/// character, as in Vite's `DfQ4EE2a` or a hex `a1b2c3d4`. Plain words (`helpdesk`,
+/// `stadthafen`, `Dashboard`, `SCREENSHOT`) have neither and do not count.
+fn looks_like_hash(segment: &str) -> bool {
+    if segment.len() < 8 || !segment.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let has_digit = segment.chars().any(|c| c.is_ascii_digit());
+    let has_lower = segment.chars().any(|c| c.is_ascii_lowercase());
+    let inner_upper = segment.chars().skip(1).any(|c| c.is_ascii_uppercase());
+    has_digit || (has_lower && inner_upper)
 }
 
 fn check_asset_sizes(index: &SiteIndex, config: &Config) -> Vec<Finding> {
@@ -323,4 +337,32 @@ fn check_asset_sizes(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     }
 
     findings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_hash_in_filename;
+
+    #[test]
+    fn hashed_file_names() {
+        assert!(has_hash_in_filename("/assets/main.a1b2c3d4.js"));
+        assert!(has_hash_in_filename("/assets/style-DfQ4EE2a.css"));
+        assert!(has_hash_in_filename("/assets/chunk.abc12345.mjs"));
+        assert!(has_hash_in_filename("/_astro/anything.css"));
+    }
+
+    #[test]
+    fn plain_words_are_not_hashes() {
+        // #141: ordinary words of 8+ letters were taken for content hashes.
+        assert!(!has_hash_in_filename("/screenshots/helpdesk.webp"));
+        assert!(!has_hash_in_filename("/profil/rostock-stadthafen.webp"));
+        assert!(!has_hash_in_filename(
+            "/charts/e-commerce/plattformwahl.css"
+        ));
+        assert!(!has_hash_in_filename(
+            "/charts/x/verweigerung-faehigkeit.css"
+        ));
+        assert!(!has_hash_in_filename("/img/Dashboard.png"));
+        assert!(!has_hash_in_filename("/img/SCREENSHOT.png"));
+    }
 }

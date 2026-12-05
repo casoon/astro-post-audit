@@ -188,9 +188,13 @@ fn check_llms_links(index: &SiteIndex, path: &std::path::Path, content: &str) ->
     let md_links = MARKDOWN_LINK_RE
         .captures_iter(content)
         .filter_map(|captures| captures.get(1).map(|capture| capture.as_str()));
+    // A `Source:` line in page text ("Source: not public.") is prose, not a link (#143).
     let source_links = SOURCE_LINE_RE
         .captures_iter(content)
-        .filter_map(|captures| captures.get(1).map(|capture| capture.as_str()));
+        .filter_map(|captures| captures.get(1).map(|capture| capture.as_str()))
+        .filter(|href| {
+            href.starts_with('/') || href.starts_with("https://") || href.starts_with("http://")
+        });
 
     md_links
         .chain(source_links)

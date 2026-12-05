@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const defaultDeps = {
     execFileSync,
@@ -205,6 +205,7 @@ export default function postAudit(options = {}, deps = defaultDeps) {
     let astroTrailingSlash;
     let astroBase;
     let astroOutput;
+    let astroClientDir;
     return {
         name: "astro-post-audit",
         hooks: {
@@ -220,6 +221,8 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                 // buildOutput (Astro v7+) is resolved after adapter overrides; fall back
                 // to config.output for Astro v5/v6 where buildOutput is not provided.
                 astroOutput = buildOutput ?? config.output;
+                // Astro 7 passes this directory as `dir` to astro:build:done for server builds.
+                astroClientDir = config.build?.client ? fileURLToPath(config.build.client) : undefined;
             },
             "astro:build:done": ({ dir, logger }) => {
                 if (options.disable ||
@@ -270,10 +273,14 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                     return;
                 }
                 let distPath = fileURLToPath(dir);
-                // For SSR/hybrid builds, static HTML lives under dist/client/ (adapter convention)
+                // For SSR/hybrid builds, static HTML lives under dist/client/ (adapter convention).
+                // Astro 7 already passes that directory as `dir`; Astro 5/6 pass dist/ (#144).
                 if (astroOutput === "server" || astroOutput === "hybrid") {
                     const clientPath = join(distPath, "client");
-                    if (deps.existsSync(clientPath)) {
+                    if (astroClientDir && resolve(distPath) === resolve(astroClientDir)) {
+                        logger.info(`SSR/hybrid build detected: auditing static output in ${rootDir ? relative(rootDir, distPath) : distPath}/`);
+                    }
+                    else if (deps.existsSync(clientPath)) {
                         distPath = clientPath;
                         logger.info("SSR/hybrid build detected: auditing static output in dist/client/");
                     }
@@ -327,6 +334,11 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                 }
                 if (options.failOn === "warnings") {
                     stdinConfig.strict = true;
+                }
+                else if (options.failOn === "errors") {
+                    // The production and strict presets switch strict mode on; an explicit failOn
+                    // decides what fails the build, so only `strict: true` keeps it (#145).
+                    stdinConfig.strict = options.strict ?? false;
                 }
                 else if (options.strict !== undefined) {
                     stdinConfig.strict = options.strict;

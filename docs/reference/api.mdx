@@ -24,7 +24,7 @@ postAudit(options?: PostAuditOptions): AstroIntegration`}
 | `preset` | `'standard' \| 'strict' \| 'production' \| 'seo' \| 'accessibility' \| 'performance' \| 'relaxed' \| 'editorial'` | – | Predefined configuration applied before `rules`. See [Presets](../../guides/presets/). |
 | `mode` | `'fast' \| 'full'` | `'full'` | `'fast'` disables `rules.html_validation`. |
 | `strict` | `boolean` | `false` | Treat warnings as errors. |
-| `failOn` | `'errors' \| 'warnings' \| 'never'` | – | When to fail the build. Takes precedence over `throwOnError`. |
+| `failOn` | `'errors' \| 'warnings' \| 'never'` | – | When to fail the build. Takes precedence over `throwOnError`; `'errors'` keeps the `strict` and `production` presets from failing on warnings unless `strict: true` is set. |
 | `throwOnError` | `boolean` | `false` | Fail the build on findings. Ignored when `failOn` is set. |
 | `maxErrors` | `number` | – | Stop after this many errors; the report is then marked truncated. Errors known from the baseline do not count, and `writeBaseline` ignores the limit. |
 | `maxWarnings` | `number` | – | Fail when the warning count exceeds this number. |
