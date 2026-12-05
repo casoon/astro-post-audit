@@ -9,7 +9,7 @@
 //! # Was hier nicht geprüft werden kann
 //!
 //! Statisches HTML bedient Tier 1 und, über `accname`, Tier 2. Tier 3 —
-//! berechnete Stile und Geometrie — gibt es nur mit `a11y.contrast`, und dann
+//! berechnete Stile und Geometrie — gibt es nur mit `a11y.stylesheets`, und dann
 //! ohne Geometrie. Was nicht läuft (Kontrast ohne den Schalter, Zielgrößen
 //! immer), wird als **nicht gelaufen** vermerkt statt übergangen.
 //! [`nicht_gelaufen`] gibt diese Vermerke nach außen; wer sie unterschlägt,
@@ -64,6 +64,13 @@ fn eingeschaltet(rule_id: &str, config: &Config) -> bool {
         // Die Darstellungskonvention ist eine Hausregel, keine Norm -- nur
         // auf Wunsch (`groups.viz_alternatives`).
         id if id.starts_with("viz/") || id.starts_with("display/") => a.viz_alternatives,
+        // AAA (1.4.6, 7:1) ist kein übliches Ziel -- nur, wenn `severity` die
+        // Regel ausdrücklich nennt. Ein Präfix wie `contrast/*` zählt nicht.
+        "contrast/text-enhanced" => config
+            .severity
+            .overrides
+            .get(rule_id)
+            .is_some_and(|s| *s != crate::config::SeverityLevel::Off),
         // Was frueher in html_basics lag und jetzt aus dem Kern kommt. Die
         // Schalter heissen weiter wie vorher -- sie sind die Oberflaeche.
         "document/lang-missing" | "document/lang-invalid" => config.html_basics.lang_attr_required,
@@ -219,7 +226,7 @@ fn verorten(
     Some(f)
 }
 
-/// Struktur und Semantik, keine Stile: das Verhalten ohne `a11y.contrast`.
+/// Struktur und Semantik, keine Stile: das Verhalten ohne `a11y.stylesheets`.
 fn seite_ohne_stile(page: &PageInfo, config: &Config) -> Vec<Finding> {
     let html = page.parse_html();
     let seite = Seite::new(&html);
@@ -369,7 +376,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         .pages
         .par_iter()
         .flat_map(|page| {
-            if config.a11y.contrast {
+            if config.a11y.stylesheets {
                 seite_mit_stilen(page, index, config)
             } else {
                 seite_ohne_stile(page, config)
@@ -383,14 +390,14 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 ///
 /// Hängt nicht an der einzelnen Seite: Welche Tiers ein Host bedient, ist eine
 /// Eigenschaft des Hosts. Einmal ermittelt, gilt für den ganzen Lauf. Mit
-/// `a11y.contrast` bedient der Host auch die Darstellung; offen bleiben dann
+/// `a11y.stylesheets` bedient der Host auch die Darstellung; offen bleiben dann
 /// die Regeln, die Geometrie brauchen.
 pub fn nicht_gelaufen(config: &Config) -> Vec<RuleRun> {
     // Ein leeres Dokument genügt: Gefragt ist nicht, was gefunden wurde,
     // sondern welche Regeln gar nicht erst laufen konnten.
     let html = scraper::Html::parse_document("<html></html>");
     let seite = Seite::new(&html);
-    let (report, wurzel) = if config.a11y.contrast {
+    let (report, wurzel) = if config.a11y.stylesheets {
         let cascade = Cascade::new(&[], Environment::default());
         let host = SeiteMitStilen::new(&seite, cascade, false);
         let report = a11y_rules::run_full_in(&host, Locale::En);
@@ -512,7 +519,9 @@ mod tests {
     /// Kontrastregeln vermerkt, nicht verschwiegen.
     #[test]
     fn kontrast_wird_als_nicht_gelaufen_vermerkt() {
-        let offen = nicht_gelaufen(&Config::default());
+        let mut config = Config::default();
+        config.a11y.stylesheets = false;
+        let offen = nicht_gelaufen(&config);
         let ids: Vec<&str> = offen.iter().map(|r| r.rule_id.as_str()).collect();
         for erwartet in ["contrast/text-insufficient", "contrast/text-undetermined"] {
             assert!(ids.contains(&erwartet), "{erwartet} fehlt: {ids:?}");

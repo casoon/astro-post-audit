@@ -276,9 +276,10 @@ pub struct A11yConfig {
     /// Run the display-mode convention rules (`viz/*`, `display/*`). @default false
     pub viz_alternatives: bool,
     /// Compute styles from the stylesheets in `dist/` and run the rules that need them
-    /// (`contrast/*`, `focus/outline-removed`, `text/*` and others). A stylesheet that is not on
-    /// disk keeps the affected rules `untested`, with a note in the report. @default false
-    pub contrast: bool,
+    /// (`contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and
+    /// others). A stylesheet that is not on disk keeps the affected rules `untested`, with a note
+    /// in the report. Off under `mode: "fast"`. @default true
+    pub stylesheets: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1013,7 +1014,7 @@ impl Default for A11yConfig {
             check_alt_quality: true,
             manual_checklist: false,
             viz_alternatives: false,
-            contrast: false,
+            stylesheets: true,
         }
     }
 }
@@ -1163,12 +1164,20 @@ impl Config {
             }
         }
 
+        if raw.get("a11y").and_then(|a| a.get("contrast")).is_some() {
+            eprintln!(
+                "warning: `rules.a11y.contrast` was replaced by `rules.a11y.stylesheets`, \
+                 which is on by default. The old option is ignored; remove it."
+            );
+        }
+
         let mut config: Config = serde_json::from_value(raw)?;
 
         // `mode: "fast"` is an unconditional override: it disables known-expensive
         // checks regardless of preset defaults or explicit user config.
         if matches!(config.mode, Some(Mode::Fast)) {
             config.html_validation.enabled = false;
+            config.a11y.stylesheets = false;
         }
 
         Ok(config)
@@ -1198,7 +1207,7 @@ impl Config {
             ("ux_heuristics", self.ux_heuristics.enabled),
             ("ai_visibility", self.ai_visibility.enabled),
             ("source_analysis", self.source_analysis.enabled),
-            ("a11y.contrast", self.a11y.contrast),
+            ("a11y.stylesheets", self.a11y.stylesheets),
             ("go_live", self.go_live.enabled),
         ]
     }

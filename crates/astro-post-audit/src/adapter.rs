@@ -11,11 +11,11 @@
 //! Rolle und Accessible Name werden nach HTML-AAM und accname 1.2 berechnet,
 //! nicht aus Teilbaumtext geraten.
 //!
-//! **Darstellung nur auf Wunsch.** Ohne `a11y.contrast` kennt dieser Adapter
+//! **Darstellung abschaltbar.** Ohne `a11y.stylesheets` kennt dieser Adapter
 //! keine berechneten Stile; die Kontrastregeln melden dann `UNTESTED` — nicht
 //! `PASS` und nicht Schweigen. Genau das ist der Unterschied zu einem
 //! Werkzeug, das eine nicht geprüfte Regel als bestanden zählt. Mit
-//! `a11y.contrast` liefert [`SeiteMitStilen`] die Stile aus `style-cascade`
+//! `a11y.stylesheets` liefert [`SeiteMitStilen`] die Stile aus `style-cascade`
 //! über den Stylesheets, die im Build auf der Platte liegen. Geometrie gibt es
 //! in beiden Fällen nicht.
 

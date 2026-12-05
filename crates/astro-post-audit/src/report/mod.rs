@@ -343,7 +343,7 @@ impl Reporter {
             ///
             /// Ohne dieses Feld hiesse „nicht geprueft" nach aussen dasselbe
             /// wie „bestanden" -- genau der Unterschied, den das gemeinsame
-            /// Modell festhalten soll. Ohne `a11y.contrast` kennt der Host keine
+            /// Modell festhalten soll. Ohne `a11y.stylesheets` kennt der Host keine
             /// berechneten Stile, deshalb steht der Kontrast hier.
             #[serde(skip_serializing_if = "<[_]>::is_empty")]
             rule_runs: &'a [a11y_report::RuleRun],

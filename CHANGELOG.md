@@ -6,11 +6,13 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
-### Changed
+### Breaking
 
-- **Pages:** the project site uses the current shared theme (0.23.2).
-- **Contributors:** the release workflow publishes the crate to crates.io through trusted publishing, after the GitHub release and approved in the `crates-io` environment, instead of a manual `cargo publish` before the tag; `cargo package` runs in the verify job.
-- **Contributors:** `scripts/bench-compare.sh` generates a static site with planted defects and compares run time, peak memory and detected defects with lychee, htmltest, linkinator and html-validate; results are in the README under [Comparison with other tools](https://github.com/casoon/astro-post-audit#comparison-with-other-tools) (#121).
+- **Accessibility:** `rules.a11y.contrast` is replaced by `rules.a11y.stylesheets`, which is on by default. Computed styles from `dist/` now feed `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and the other style-dependent rules on every build; contrast failures fail the build. The old option is ignored with a warning. To keep the old behaviour set `rules: { a11y: { stylesheets: false } }`; `mode: "fast"` switches it off as well. The AAA rule `contrast/text-enhanced` (7:1) is off by default and runs only when `severity` names it, e.g. `{ "contrast/text-enhanced": "warning" }`.
+
+### Added
+
+- **Severity:** a `severity` key ending in `*` covers every rule id with that prefix, e.g. `{ "contrast/*": "warning" }`; an exact id wins over a prefix.
 
 ### Removed
 
@@ -18,12 +20,23 @@ reconstructed from the git history and the README release notes.
 
 ### Fixed
 
-- **AI visibility:** only a URL after `Source:` in `llms.txt` and `llms-full.txt` counts as a link, so a sentence such as "Source: not public." in a page's text no longer reports `ai-visibility/llms-txt-broken-link` (#143).
-- **Assets and asset cache:** a file name segment counts as a content hash only if it has a digit or an uppercase letter inside it, so plain words such as `helpdesk.webp` or `rostock-stadthafen.webp` are no longer taken for hashed files in `assets/hashed-without-immutable` and the other `assets/*` checks (#141).
-- **Build gating:** `failOn: 'errors'` no longer fails the build on warnings with the `strict` and `production` presets; set `strict: true` to keep that (#145).
 - **Crawl budget:** `mailto:`, `tel:` and `javascript:` links, same-page fragments and links to files such as `/doc.pdf` or `/logo.svg` no longer count as non-canonical URL variants or query variants (#148).
 - **HTML validation:** a problem that html-conform names under two rule ids at the same position, such as an unnecessary `rowgroup` role, is reported once (#153).
 - **Privacy and security:** `privacy-security/third-party-domains` counts only what the page loads (scripts, images and `srcset` candidates, media, frames, embeds, and `<link>` with a loading `rel` such as `stylesheet` or `preconnect`), no longer hyperlinks or the hosts of `rel="canonical"` and `rel="alternate"` (#152).
+
+## [0.12.1] - 2026-12-05
+
+### Changed
+
+- **Pages:** the project site uses the current shared theme (0.23.2).
+- **Contributors:** the release workflow publishes the crate to crates.io through trusted publishing, after the GitHub release and approved in the `crates-io` environment, instead of a manual `cargo publish` before the tag; `cargo package` runs in the verify job.
+- **Contributors:** `scripts/bench-compare.sh` generates a static site with planted defects and compares run time, peak memory and detected defects with lychee, htmltest, linkinator and html-validate; results are in the README under [Comparison with other tools](https://github.com/casoon/astro-post-audit#comparison-with-other-tools) (#121).
+
+### Fixed
+
+- **AI visibility:** only a URL after `Source:` in `llms.txt` and `llms-full.txt` counts as a link, so a sentence such as "Source: not public." in a page's text no longer reports `ai-visibility/llms-txt-broken-link` (#143).
+- **Assets and asset cache:** a file name segment counts as a content hash only if it has a digit or an uppercase letter inside it, so plain words such as `helpdesk.webp` or `rostock-stadthafen.webp` are no longer taken for hashed files in `assets/hashed-without-immutable` and the other `assets/*` checks (#141).
+- **Build gating:** `failOn: 'errors'` no longer fails the build on warnings with the `strict` and `production` presets; set `strict: true` to keep that (#145).
 - **Report:** on Astro 7 server builds the log names the audited `dist/client/` instead of claiming it is missing (#144).
 
 ## [0.12.0] - 2026-12-04

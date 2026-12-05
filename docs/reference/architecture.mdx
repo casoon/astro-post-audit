@@ -30,7 +30,7 @@ the integration.
 | `c2pa` | Local validation of C2PA Content Credentials |
 
 <Callout type="note">
-  Colour contrast needs computed styles. With <code>rules.a11y.contrast</code> the stylesheets in
+  Colour contrast needs computed styles. With <code>rules.a11y.stylesheets</code> (on by default) the stylesheets in
   <code>dist/</code> are fed to <code>style-cascade</code> (selector matching, inheritance,
   <code>var()</code>, <code>@media</code>, UA defaults) and the rules run on the result. Without
   it, or where a stylesheet is not on disk, the contrast rules are <code>capability_missing</code>
