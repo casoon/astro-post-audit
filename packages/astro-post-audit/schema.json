@@ -160,11 +160,6 @@
                             "description": "Check for semantic landmark elements (`<main>`, `<nav>`, `<header>`, `<footer>`).",
                             "type": "boolean"
                         },
-                        "contrast": {
-                            "default": false,
-                            "description": "Compute styles from the stylesheets in `dist/` (linked, inline, local `@import`) and run the rules that need them: `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and others. Contrast is checked in the light scheme, and in the dark one when a stylesheet uses `prefers-color-scheme`. A stylesheet that is not on disk (remote URL, missing file) keeps the affected rules `untested`, with a note under `inputs` in the JSON report. Off by default: contrast failures have severity `high` and fail the build.",
-                            "type": "boolean"
-                        },
                         "img_alt_required": {
                             "default": true,
                             "description": "`<img>` elements must have an `alt` attribute.",
@@ -183,6 +178,11 @@
                         "require_skip_link": {
                             "default": false,
                             "description": "Require a skip navigation link (e.g. `<a href=\"#main-content\">`).",
+                            "type": "boolean"
+                        },
+                        "stylesheets": {
+                            "default": true,
+                            "description": "Compute styles from the stylesheets in `dist/` (linked, inline, local `@import`) and run the rules that need them: `contrast/*`, `focus/outline-removed`, `motion/reduced-motion-ignored`, `text/*` and others. Contrast is checked in the light scheme, and in the dark one when a stylesheet uses `prefers-color-scheme`. A stylesheet that is not on disk (remote URL, missing file) keeps the affected rules `untested`, with a note under `inputs` in the JSON report. To keep the other rules but not fail the build on contrast, set `severity: { \"contrast/*\": \"warning\" }`. Off under `mode: \"fast\"`.",
                             "type": "boolean"
                         },
                         "viz_alternatives": {
@@ -1035,7 +1035,7 @@
                 },
                 "severity": {
                     "$ref": "#/definitions/Record%3Cstring%2C%22error%22%7C%22warning%22%7C%22info%22%7C%22off%22%3E",
-                    "description": "Override severity per rule ID."
+                    "description": "Override severity per rule ID. A key ending in `*` covers every rule id with that prefix\n(`\"contrast/*\"`); an exact id wins over a prefix, a longer prefix over a shorter one."
                 },
                 "site": {
                     "additionalProperties": false,
@@ -1389,7 +1389,7 @@
         },
         "mode": {
             "default": "full",
-            "description": "Speed mode, orthogonal to `preset`. `\"fast\"` forcibly disables checks known to be\nexpensive on large sites (currently `rules.html_validation`) no matter how they're\nconfigured — useful for local/dev builds. `\"full\"` runs everything as configured.",
+            "description": "Speed mode, orthogonal to `preset`. `\"fast\"` forcibly disables checks known to be\nexpensive on large sites (currently `rules.html_validation` and `rules.a11y.stylesheets`) no matter how they're\nconfigured — useful for local/dev builds. `\"full\"` runs everything as configured.",
             "enum": [
                 "fast",
                 "full"

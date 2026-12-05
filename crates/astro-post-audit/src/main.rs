@@ -91,6 +91,24 @@ fn draw_progress(done: usize, total: usize, label: &str) {
     }
 }
 
+/// The override for a rule id: an exact key wins, otherwise the longest
+/// prefix key ending in `*` (`contrast/*` covers every contrast rule).
+fn severity_override<'a>(
+    overrides: &'a std::collections::HashMap<String, config::SeverityLevel>,
+    rule_id: &str,
+) -> Option<&'a config::SeverityLevel> {
+    overrides.get(rule_id).or_else(|| {
+        overrides
+            .iter()
+            .filter_map(|(key, level)| {
+                let prefix = key.strip_suffix('*')?;
+                rule_id.starts_with(prefix).then_some((prefix.len(), level))
+            })
+            .max_by_key(|(len, _)| *len)
+            .map(|(_, level)| level)
+    })
+}
+
 fn run() -> Result<i32> {
     let cli = Cli::parse();
 
@@ -281,7 +299,7 @@ fn run() -> Result<i32> {
                 if f.rule_id.starts_with("golive/") {
                     return true;
                 }
-                if let Some(override_level) = severity_overrides.get(&f.rule_id) {
+                if let Some(override_level) = severity_override(&severity_overrides, &f.rule_id) {
                     match override_level {
                         SeverityLevel::Off => return false,
                         SeverityLevel::Error => f.severity = report::Severity::High,
@@ -296,7 +314,7 @@ fn run() -> Result<i32> {
             for f in &mut new_findings {
                 if report::is_error(f)
                     && !f.rule_id.starts_with("golive/")
-                    && !severity_overrides.contains_key(&f.rule_id)
+                    && severity_override(&severity_overrides, &f.rule_id).is_none()
                 {
                     f.severity = report::Severity::Medium;
                 }
