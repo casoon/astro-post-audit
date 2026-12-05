@@ -223,3 +223,19 @@ fn shared_stylesheet_notes_are_reported_once_with_a_page_count() {
         .count();
     assert_eq!(n, 1);
 }
+
+#[test]
+fn aaa_contrast_runs_only_when_named_in_severity() {
+    let aaa = |json: &serde_json::Value| {
+        contrast(json, "enhanced.html")
+            .iter()
+            .filter(|f| f["rule_id"] == "contrast/text-enhanced")
+            .count()
+    };
+    assert_eq!(aaa(&run("{}")), 0);
+    assert_eq!(aaa(&run(r#"{"severity":{"contrast/*":"warning"}}"#)), 0);
+    assert_eq!(
+        aaa(&run(r#"{"severity":{"contrast/text-enhanced":"warning"}}"#)),
+        1
+    );
+}

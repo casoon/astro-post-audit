@@ -64,6 +64,13 @@ fn eingeschaltet(rule_id: &str, config: &Config) -> bool {
         // Die Darstellungskonvention ist eine Hausregel, keine Norm -- nur
         // auf Wunsch (`groups.viz_alternatives`).
         id if id.starts_with("viz/") || id.starts_with("display/") => a.viz_alternatives,
+        // AAA (1.4.6, 7:1) ist kein übliches Ziel -- nur, wenn `severity` die
+        // Regel ausdrücklich nennt. Ein Präfix wie `contrast/*` zählt nicht.
+        "contrast/text-enhanced" => config
+            .severity
+            .overrides
+            .get(rule_id)
+            .is_some_and(|s| *s != crate::config::SeverityLevel::Off),
         // Was frueher in html_basics lag und jetzt aus dem Kern kommt. Die
         // Schalter heissen weiter wie vorher -- sie sind die Oberflaeche.
         "document/lang-missing" | "document/lang-invalid" => config.html_basics.lang_attr_required,

@@ -827,16 +827,18 @@ What stays unchecked, and how it shows:
 - **JavaScript-built content and class-toggled themes** (`.dark` set by a script): not seen.
 
 Contrast failures (`contrast/text-insufficient`) have severity `high` and fail the build. A page
-with a remote stylesheet adds `untested` warnings, which trip `strict`. AAA findings
-(`contrast/text-enhanced`, 7:1) are warnings, reported once per element pattern across the site.
-A `severity` key ending in `*` covers a whole rule family; an exact id wins over it:
+with a remote stylesheet adds `untested` warnings, which trip `strict`. A `severity` key ending
+in `*` covers a whole rule family; an exact id wins over it.
+
+The AAA rule `contrast/text-enhanced` (1.4.6, 7:1) is off by default. It runs when `severity`
+names it explicitly; a prefix such as `contrast/*` does not switch it on.
 
 ```js
 astroPostAudit({
   rules: {
     severity: {
-      'contrast/*': 'warning',            // report contrast, don't fail the build on it
-      'contrast/text-enhanced': 'off',    // AAA not targeted
+      'contrast/*': 'warning',               // report contrast, don't fail the build on it
+      'contrast/text-enhanced': 'warning',   // also check AAA
     },
   },
 })
