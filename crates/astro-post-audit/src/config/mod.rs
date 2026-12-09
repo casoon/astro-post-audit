@@ -834,7 +834,8 @@ pub struct ViewTransitionsConfig {
     pub enabled: bool,
     /// Check for duplicate transition:name attributes. @default true when enabled
     pub check_duplicate_names: bool,
-    /// Check for external links missing data-astro-reload when a persisted transition is present. @default true when enabled
+    /// Deprecated, no effect: Astro's ClientRouter never intercepts cross-origin links, so
+    /// `view-transitions/missing-reload-hint` is no longer reported. Kept so existing configs stay valid.
     pub check_external_reload: bool,
 }
 

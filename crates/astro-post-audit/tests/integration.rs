@@ -2286,6 +2286,34 @@ fn crawl_budget_detects_query_and_variant_links() {
 }
 
 #[test]
+fn crawl_budget_ignores_files_and_non_http_links() {
+    // `mailto:`, `tel:` and file links have no URL variants (#148).
+    let dir = TempDir::new().unwrap();
+    let about_dir = dir.path().join("about");
+    fs::create_dir_all(&about_dir).unwrap();
+    fs::write(
+        about_dir.join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>About</title><link rel="canonical" href="https://example.com/about/"></head><body><h1>About</h1></body></html>"#,
+    )
+    .unwrap();
+    fs::write(dir.path().join("doc.pdf"), "%PDF-1.4").unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r##"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="canonical" href="https://example.com/"></head><body><h1>Home</h1><a href="/about/">About</a><a href="/doc.pdf">PDF</a><a href="/vendor/diagram.svg">SVG</a><a href="mailto:info@example.com?subject=Hi">Mail</a><a href="tel:+491234">Call</a><a href="#main">Skip</a></body></html>"##,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"crawl_budget":{"enabled":true},"url_normalization":{"trailing_slash":"always"}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(!findings.iter().any(|f| {
+        f["rule_id"] == "crawl-budget/non-canonical-link-variant"
+            || f["rule_id"] == "crawl-budget/query-variants"
+    }));
+}
+
+#[test]
 fn render_blocking_detects_sync_scripts_and_missing_connection_hints() {
     let dir = TempDir::new().unwrap();
     fs::create_dir_all(dir.path().join("styles")).unwrap();
@@ -2393,6 +2421,68 @@ fn privacy_security_detects_third_party_sri_and_consent_gaps() {
     assert!(findings
         .iter()
         .any(|f| f["rule_id"] == "privacy-security/missing-consent-indicator"));
+}
+
+#[test]
+fn privacy_security_third_party_domains_count_only_loaded_resources() {
+    // Hyperlinks and the canonical host are not resource loads (#152).
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home</title>
+  <link rel="canonical" href="https://canonical.example.net/">
+  <link rel="alternate" hreflang="de" href="https://de.example.net/">
+  <link rel="preconnect" href="https://fonts.example.org">
+</head>
+<body><h1>Home</h1>
+<p><a href="https://pubmed.example.org/123/">Study</a></p>
+<img src="/local.webp" srcset="https://cdn.example.org/a.webp 1x, https://img.example.org/a@2x.webp 2x" alt="">
+</body>
+</html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"privacy_security":{"enabled":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    let finding = findings
+        .iter()
+        .find(|f| f["rule_id"] == "privacy-security/third-party-domains")
+        .expect("third-party-domains finding");
+    let message = finding["message"].as_str().unwrap();
+    assert!(message.contains("3 third-party domain(s)"), "{message}");
+    for host in ["fonts.example.org", "cdn.example.org", "img.example.org"] {
+        assert!(message.contains(host), "{message}");
+    }
+    for host in [
+        "pubmed.example.org",
+        "canonical.example.net",
+        "de.example.net",
+    ] {
+        assert!(!message.contains(host), "{message}");
+    }
+
+    // A page that only links out has no finding at all.
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Home</title><link rel="canonical" href="https://example.com/"></head><body><h1>Home</h1><a href="https://other.example.org/">Other</a></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"privacy_security":{"enabled":true}}"#,
+    );
+    assert!(!json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["rule_id"] == "privacy-security/third-party-domains"));
 }
 
 #[test]
@@ -5261,6 +5351,44 @@ fn view_transitions_do_not_infer_client_router_from_astro_assets() {
     assert!(!findings
         .iter()
         .any(|f| f["rule_id"] == "view-transitions/missing-reload-hint"));
+}
+
+#[test]
+fn view_transitions_external_links_need_no_reload_hint() {
+    // Astro's ClientRouter never intercepts cross-origin links (#154).
+    let dir = TempDir::new().unwrap();
+    let html = r#"<!DOCTYPE html><html lang="en"><head><title>VT Test</title></head><body><nav data-astro-transition-persist="nav">Nav</nav><h1>Title</h1><a href="https://example.org/source">Source</a></body></html>"#;
+    fs::write(dir.path().join("index.html"), html).unwrap();
+
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"view_transitions":{"enabled":true,"check_external_reload":true}}"#,
+    );
+    let findings = json["findings"].as_array().unwrap();
+    assert!(!findings
+        .iter()
+        .any(|f| f["rule_id"] == "view-transitions/missing-reload-hint"));
+}
+
+#[test]
+fn html_validation_reports_one_problem_once() {
+    // html-conform names an unnecessary rowgroup role under two rule ids (#153).
+    let dir = TempDir::new().unwrap();
+    let html = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Table</title></head><body><main><h1>Table</h1><table aria-label="Hours"><tbody role="rowgroup"><tr><th scope="row">Mon</th><td>9-5</td></tr></tbody></table></main></body></html>"#;
+    fs::write(dir.path().join("index.html"), html).unwrap();
+
+    let (json, _) = run_audit_json(dir.path(), r#"{"html_validation":{"enabled":true}}"#);
+    let rowgroup: Vec<_> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| {
+            f["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("\"rowgroup\" role is unnecessary"))
+        })
+        .collect();
+    assert_eq!(rowgroup.len(), 1, "{rowgroup:?}");
 }
 
 #[test]

@@ -39,7 +39,7 @@ These modules are deterministic, need no network and stay silent when their inpu
 | --- | --- | --- |
 | HTML5 conformance | `rules.html_validation.enabled` | Content model, parser, ARIA, attributes, tables, offline |
 | Redirects | `rules.redirects.enabled` | Meta-refresh chains and loops, links to redirect pages |
-| View Transitions | `rules.view_transitions.enabled` | Duplicate `transition:name`, external-link reload hints |
+| View Transitions | `rules.view_transitions.enabled` | Duplicate `transition:name` values on one page |
 | Error pages | `rules.error_pages.enabled` | Root `404.html` present, not sparse, `noindex`, not in the sitemap, served by the Wrangler `not_found_handling` setting; read from the output, so `filters.exclude` does not hide it |
 
 Every build prints one line with the optional modules that are off. Set `debug: true` for the resolved config.

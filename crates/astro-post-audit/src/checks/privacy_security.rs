@@ -19,8 +19,30 @@ const TRACKER_DOMAINS: &[&str] = &[
 
 use std::sync::LazyLock;
 
-static URL_SEL: LazyLock<Selector> =
-    LazyLock::new(|| Selector::parse("[src], [href]").expect("valid selector"));
+/// Elements that make the browser request something on page load. Plain `<a href>` links
+/// and `<link rel="canonical|alternate">` load nothing and are not counted (#152).
+static RESOURCE_SEL: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse(
+        "script[src], img[src], img[srcset], source[src], source[srcset], video[src], \
+         video[poster], audio[src], track[src], iframe[src], embed[src], object[data], \
+         input[type='image'][src], link[href]",
+    )
+    .expect("valid selector")
+});
+
+/// `rel` values of a `<link>` that fetch a resource or open a connection to its host.
+const LOADING_LINK_RELS: &[&str] = &[
+    "stylesheet",
+    "preload",
+    "modulepreload",
+    "prefetch",
+    "preconnect",
+    "dns-prefetch",
+    "icon",
+    "apple-touch-icon",
+    "mask-icon",
+    "manifest",
+];
 static EXTERNAL_SCRIPT_SEL: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse("script[src^='http://'], script[src^='https://']").expect("valid selector")
 });
@@ -59,17 +81,14 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 
         let mut third_party_domains: HashSet<String> = HashSet::new();
 
-        for el in html.select(&URL_SEL) {
-            let value = el
-                .value()
-                .attr("src")
-                .or_else(|| el.value().attr("href"))
-                .unwrap_or("");
-            let Some(host) = host_from_url(value) else {
-                continue;
-            };
-            if is_third_party_host(&host, index.base_url.as_deref()) {
-                third_party_domains.insert(host);
+        for el in html.select(&RESOURCE_SEL) {
+            for value in resource_urls(el.value()) {
+                let Some(host) = host_from_url(value) else {
+                    continue;
+                };
+                if is_third_party_host(&host, index.base_url.as_deref()) {
+                    third_party_domains.insert(host);
+                }
             }
         }
 
@@ -291,6 +310,34 @@ fn check_gdpr(
             "Direct Google Maps embeds transfer IP addresses to Google without consent. Use a static preview image or gate it behind a cookie banner.",
         );
     }
+}
+
+/// URLs an element loads: `src`, `poster`, `data`, every `srcset` candidate, and the `href`
+/// of a `<link>` whose `rel` fetches something.
+fn resource_urls(el: &scraper::node::Element) -> Vec<&str> {
+    if el.name() == "link" {
+        let rel = el.attr("rel").unwrap_or("").to_ascii_lowercase();
+        let loads = rel
+            .split_ascii_whitespace()
+            .any(|token| LOADING_LINK_RELS.contains(&token));
+        return if loads {
+            el.attr("href").into_iter().collect()
+        } else {
+            Vec::new()
+        };
+    }
+    let mut urls: Vec<&str> = ["src", "poster", "data"]
+        .iter()
+        .filter_map(|attr| el.attr(attr))
+        .collect();
+    if let Some(srcset) = el.attr("srcset") {
+        urls.extend(
+            srcset
+                .split(',')
+                .filter_map(|candidate| candidate.split_ascii_whitespace().next()),
+        );
+    }
+    urls
 }
 
 fn host_from_url(value: &str) -> Option<String> {

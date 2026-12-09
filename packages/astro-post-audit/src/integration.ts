@@ -514,7 +514,12 @@ export interface RulesConfig {
     enabled?: boolean;
     /** Check for duplicate transition:name attributes. @default true */
     check_duplicate_names?: boolean;
-    /** Check for external links missing data-astro-reload when a persisted transition is present. @default true */
+    /**
+     * @deprecated No effect: Astro's ClientRouter never intercepts cross-origin links, so external
+     * links need no `data-astro-reload` and `view-transitions/missing-reload-hint` is no longer
+     * reported. Kept so existing configs stay valid.
+     * @default true
+     */
     check_external_reload?: boolean;
   };
   /** Native HTML5 conformance validation via html-conform (vnu-comparable, offline). */
