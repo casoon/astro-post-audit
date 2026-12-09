@@ -6,6 +6,10 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **HTML validation:** `list` on an `<input>` that points at a `<datalist>` by id and `headers` on a cell that names `<th>` ids are no longer reported as broken references; html-conform 0.9.2 resolves the ids (casoon/barrierlab#324).
+
 ## [0.13.1] - 2026-12-09
 
 ### Removed
