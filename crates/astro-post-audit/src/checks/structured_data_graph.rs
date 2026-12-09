@@ -45,7 +45,19 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 continue;
             };
             collect_entity_snapshots(&json, &page.rel_path, &mut snapshots);
-            collect_id_refs(&json, &page.rel_path, &mut defined_ids, &mut referenced_ids);
+            let self_urls: Vec<&str> = page
+                .absolute_url
+                .iter()
+                .chain(page.canonical.iter())
+                .map(String::as_str)
+                .collect();
+            collect_id_refs(
+                &json,
+                &page.rel_path,
+                &self_urls,
+                &mut defined_ids,
+                &mut referenced_ids,
+            );
         }
     }
 
@@ -220,16 +232,23 @@ fn collect_entity_snapshots(value: &Value, file: &str, out: &mut Vec<EntitySnaps
     });
 }
 
+/// Collects defined and referenced `@id`s of one page.
+///
+/// A node with data besides `@id`/`@type`/`@context` defines its id. A bare `{"@id": …}` is a
+/// reference. A typed stub whose `@id` is the URL of the page it sits on
+/// (`"mainEntityOfPage": {"@type": "WebPage", "@id": "<this page>"}`) names the document itself,
+/// which exists, so it counts as defined (#142).
 fn collect_id_refs(
     value: &Value,
     file: &str,
+    self_urls: &[&str],
     defined: &mut HashSet<String>,
     referenced: &mut Vec<(String, String)>,
 ) {
     match value {
         Value::Array(arr) => {
             for item in arr {
-                collect_id_refs(item, file, defined, referenced);
+                collect_id_refs(item, file, self_urls, defined, referenced);
             }
         }
         Value::Object(map) => {
@@ -237,7 +256,8 @@ fn collect_id_refs(
                 let has_data = map
                     .keys()
                     .any(|k| k != "@id" && k != "@type" && k != "@context");
-                if has_data {
+                let names_this_page = map.contains_key("@type") && is_self_url(id, self_urls);
+                if has_data || names_this_page {
                     defined.insert(id.to_string());
                 } else if !id.is_empty() {
                     referenced.push((file.to_string(), id.to_string()));
@@ -245,10 +265,20 @@ fn collect_id_refs(
             }
             for (k, v) in map {
                 if k != "@id" && k != "@type" && k != "@context" {
-                    collect_id_refs(v, file, defined, referenced);
+                    collect_id_refs(v, file, self_urls, defined, referenced);
                 }
             }
         }
         _ => {}
     }
+}
+
+/// `id` is the page's own URL (ignoring a trailing slash). An id with a fragment
+/// (`…/#organization`) names an entity on the page, not the page, and never matches.
+fn is_self_url(id: &str, self_urls: &[&str]) -> bool {
+    if id.contains('#') {
+        return false;
+    }
+    let id = id.trim_end_matches('/');
+    self_urls.iter().any(|url| url.trim_end_matches('/') == id)
 }
