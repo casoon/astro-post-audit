@@ -6,6 +6,8 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-09
+
 ### Removed
 
 - **View Transitions:** `view-transitions/missing-reload-hint` is gone: Astro's ClientRouter never intercepts links to another origin, so external links need no `data-astro-reload`. `rules.view_transitions.check_external_reload` is still accepted and has no effect (#154).
