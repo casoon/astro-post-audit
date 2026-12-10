@@ -6746,6 +6746,7 @@ fn closed_overlay_in_static_html_passes_with_inert() {
         "en",
     );
     assert!(ids.iter().any(|id| id == "inert/dialog-inert"), "{ids:?}");
+}
 
 // ---- JSON-LD dates (#167) ----
 
