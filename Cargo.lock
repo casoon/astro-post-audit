@@ -229,7 +229,6 @@ dependencies = [
  "stylesheet-parse",
  "tempfile",
  "terminal_size",
- "thiserror 2.0.21",
  "ureq",
  "url",
  "walkdir",

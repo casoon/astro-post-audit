@@ -2424,6 +2424,59 @@ fn privacy_security_detects_third_party_sri_and_consent_gaps() {
 }
 
 #[test]
+fn privacy_security_inline_script_covered_by_meta_csp_hash_is_not_reported() {
+    // A meta CSP that lists the sha256 of an inline script allows exactly that script (#146).
+    let page = |csp: &str| {
+        let dir = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join("index.html"),
+            format!(
+                r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home</title>
+  <link rel="canonical" href="https://example.com/">
+  {csp}
+  <script>window.inline = true;</script>
+  <script>window.other = true;</script>
+</head>
+<body><h1>Home</h1></body>
+</html>"#
+            ),
+        )
+        .unwrap();
+        let (json, _) = run_audit_json(
+            dir.path(),
+            r#"{"site":{"base_url":"https://example.com"},"privacy_security":{"enabled":true}}"#,
+        );
+        json["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["rule_id"] == "privacy-security/csp-readiness-inline-script")
+            .map(|f| f["message"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let one = "sha256-5n2DSRDGaWy2SggN68iONM84vDSa6opmut5FktFmjLE=";
+    // Only one of the two scripts is listed: the other is still reported.
+    let found = page(&format!(
+        r#"<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' '{one}'">"#
+    ));
+    assert_eq!(found.len(), 1);
+    assert!(found[0].starts_with("Found 1 inline script"), "{found:?}");
+    // No meta CSP: both are reported.
+    assert!(page("")[0].starts_with("Found 2 inline script"));
+    // `unsafe-inline` alone is not a hash.
+    assert_eq!(
+        page(r#"<meta http-equiv="content-security-policy" content="script-src 'unsafe-inline'">"#)
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn privacy_security_third_party_domains_count_only_loaded_resources() {
     // Hyperlinks and the canonical host are not resource loads (#152).
     let dir = TempDir::new().unwrap();
@@ -6227,6 +6280,23 @@ fn error_pages_not_wired_in_wrangler() {
     .unwrap();
     let (json, _) = run_audit_json(&dist, &cfg);
     assert_eq!(error_page_ids(&json), vec!["error-pages/404-not-wired"]);
+
+    // A Worker script (`main`) decides what unknown paths return (#147).
+    fs::write(
+        proj.path().join("wrangler.toml"),
+        "name = \"x\"\nmain = \"./src/worker.ts\"\n[assets]\ndirectory = \"./dist\"\n",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert!(error_page_ids(&json).is_empty());
+    fs::remove_file(proj.path().join("wrangler.toml")).unwrap();
+    fs::write(
+        proj.path().join("wrangler.jsonc"),
+        "{ \"main\": \"./src/worker.ts\", \"assets\": { \"directory\": \"./dist\" } }",
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(&dist, &cfg);
+    assert!(error_page_ids(&json).is_empty());
 }
 
 // ---- asset_cache (#133) ----

@@ -6,8 +6,14 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributors:** the unused dependency `thiserror` is removed (#162).
+
 ### Fixed
 
+- **Error pages:** `error-pages/404-not-wired` is no longer reported when the Wrangler config has a Worker script (`main`): the Worker decides what unknown paths return, and `not_found_handling = "404-page"` would answer them before it runs (#147).
+- **Privacy and security:** `privacy-security/csp-readiness-inline-script` no longer counts an inline script whose `sha256-` hash a `<meta http-equiv="content-security-policy">` lists in `script-src` (or `default-src`), as Astro's `security.csp` writes it (#146).
 - **HTML validation:** `list` on an `<input>` that points at a `<datalist>` by id and `headers` on a cell that names `<th>` ids are no longer reported as broken references; html-conform 0.9.2 resolves the ids (casoon/barrierlab#324).
 
 ## [0.13.1] - 2026-12-09
