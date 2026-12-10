@@ -6,6 +6,8 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-10
+
 ### Added
 
 - **Structured data:** `check_json_ld` checks date values in every JSON-LD node and nested entity: `structured-data/date-invalid` (not ISO 8601 or a day that does not exist, e.g. `2026-02-30`), `structured-data/date-time-missing` (date without time where Google expects a date-time: `datePublished`, `dateModified` and `dateCreated` on `Article`, `BlogPosting`, `NewsArticle`, `ProfilePage` and similar, `uploadDate` on `VideoObject`, `startDate` and `endDate` on `Event`), `structured-data/date-timezone-missing` (time without `Z` or offset) and `structured-data/date-order` (`dateModified` before `datePublished`, `endDate` before `startDate`). All are warnings (#167).
