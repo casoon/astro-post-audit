@@ -9,6 +9,7 @@ reconstructed from the git history and the README release notes.
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.27.0).
+- **Pages:** the footer links the matching CASOON service page.
 
 
 ## [0.14.0] - 2026-12-10

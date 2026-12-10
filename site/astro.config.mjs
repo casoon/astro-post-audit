@@ -14,6 +14,7 @@ export default defineConfig({
   integrations: [
     casoonPages({
       name: 'astro-post-audit',
+      casoon: { path: '/astro-enterprise/', label: 'Astro für Unternehmen' },
       description:
         'Astro integration that audits the built dist/ output for SEO, broken links and lightweight WCAG heuristics, offline and in Rust.',
       tagline: 'SEO, link and a11y checks after build',
