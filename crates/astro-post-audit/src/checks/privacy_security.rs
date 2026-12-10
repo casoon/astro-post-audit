@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use scraper::Selector;
+use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::config::Config;
@@ -52,6 +53,8 @@ static EXTERNAL_STYLE_SEL: LazyLock<Selector> = LazyLock::new(|| {
     )
     .expect("valid selector")
 });
+static META_CSP_SEL: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[http-equiv]").expect("valid selector"));
 static INLINE_SCRIPT_SEL: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse(
         "script:not([src]):not([type='application/ld+json']):not([type='application/json'])",
@@ -144,7 +147,14 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             }
         }
 
-        let inline_script_count = html.select(&INLINE_SCRIPT_SEL).count();
+        // A meta CSP that lists the hash of an inline script allows exactly that script (#146).
+        let allowed_hashes = meta_csp_script_hashes(&html);
+        let inline_script_count = html
+            .select(&INLINE_SCRIPT_SEL)
+            .filter(|el| {
+                !allowed_hashes.contains(&script_hash_sources(&el.text().collect::<String>()))
+            })
+            .count();
         if inline_script_count > 0 {
             findings.push(
                 Finding::review(
@@ -383,6 +393,66 @@ const CONSENT_ID_CLASS_PATTERNS: &[&str] = &[
     "cc-banner",
     "cc-window",
 ];
+
+/// The `'sha256-…'`, `'sha384-…'` and `'sha512-…'` sources of the `script-src` directive of every
+/// `<meta http-equiv="content-security-policy">` (`default-src` when there is no `script-src`).
+fn meta_csp_script_hashes(html: &scraper::Html) -> HashSet<String> {
+    let mut hashes = HashSet::new();
+    for meta in html.select(&META_CSP_SEL) {
+        let value = meta.value();
+        if !value
+            .attr("http-equiv")
+            .is_some_and(|h| h.eq_ignore_ascii_case("content-security-policy"))
+        {
+            continue;
+        }
+        let policy = value.attr("content").unwrap_or("");
+        let directive = |name: &str| {
+            policy.split(';').map(str::trim).find(|d| {
+                d.split_whitespace()
+                    .next()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+            })
+        };
+        let Some(directive) = directive("script-src").or_else(|| directive("default-src")) else {
+            continue;
+        };
+        for source in directive.split_whitespace().skip(1) {
+            let source = source.trim_matches('\'');
+            if ["sha256-", "sha384-", "sha512-"]
+                .iter()
+                .any(|p| source.len() > p.len() && source.starts_with(p))
+            {
+                hashes.insert(source.to_string());
+            }
+        }
+    }
+    hashes
+}
+
+/// The CSP hash source of an inline script's exact text, in the form the CSP lists it.
+/// Only SHA-256 is computed here; the other algorithms are listed but never match.
+fn script_hash_sources(text: &str) -> String {
+    format!("sha256-{}", base64_encode(&Sha256::digest(text.as_bytes())))
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(TABLE[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
 
 fn has_consent_indicator(html: &scraper::Html) -> bool {
     let Ok(sel) = Selector::parse(

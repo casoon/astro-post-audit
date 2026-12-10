@@ -145,9 +145,24 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     findings
 }
 
+/// Whether the Wrangler config sets a top-level `main` (a Worker script). Plain text scan.
+fn has_worker_main(text: &str, toml: bool) -> bool {
+    if toml {
+        text.lines()
+            .map(str::trim)
+            .take_while(|l| !l.starts_with('['))
+            .any(|l| {
+                l.strip_prefix("main")
+                    .is_some_and(|r| r.trim_start().starts_with('='))
+            })
+    } else {
+        text.contains("\"main\"")
+    }
+}
+
 /// Find the Wrangler config in the project root. Returns its file name and the
 /// `not_found_handling` value when the config has an `assets` section, `None`
-/// when there is no config or no assets section. A plain text scan: the value
+/// when there is no config, no assets section or a Worker script (`main`). A plain text scan: the value
 /// is a string and no other key of that name exists in a Wrangler config.
 fn wrangler_not_found_handling(root: &Path) -> Option<(&'static str, Option<String>)> {
     for name in ["wrangler.toml", "wrangler.json", "wrangler.jsonc"] {
@@ -162,7 +177,9 @@ fn wrangler_not_found_handling(root: &Path) -> Option<(&'static str, Option<Stri
         } else {
             text.contains("\"assets\"")
         };
-        if !has_assets {
+        if !has_assets || has_worker_main(&text, name.ends_with(".toml")) {
+            // With a Worker script (`main`) the Worker decides what unknown paths return, and
+            // `not_found_handling = "404-page"` would answer them before it runs (#147).
             return None;
         }
         let value = text.find("not_found_handling").and_then(|i| {
