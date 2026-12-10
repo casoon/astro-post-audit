@@ -1,3 +1,5 @@
+mod dates;
+
 use std::sync::LazyLock;
 
 use rayon::prelude::*;
@@ -56,6 +58,9 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                     let at = Location::file(page.rel_path.clone()).with_selector(selector(i));
                     for issue in &block.issues {
                         findings.push(structural_finding(*issue, block, at.clone()));
+                    }
+                    for node in &block.nodes {
+                        findings.extend(dates::date_findings(&node.content, &at));
                     }
                     for (node_index, node) in block.nodes.iter().enumerate() {
                         for (field_path, rel_url) in sd::relative_url_fields(&node.content) {
