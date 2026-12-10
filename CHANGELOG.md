@@ -6,6 +6,13 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-10
+
+### Changed
+
+- **Structured data:** `structured-data/date-invalid`, `structured-data/date-time-missing` and `structured-data/date-timezone-missing` are errors instead of warnings, so the build fails on JSON-LD dates that Google reports as invalid. `severity` overrides still lower them. `@casoon/astro-structured-data` 2.11.0 completes such dates with its `timeZone` option.
+- **Structured data:** `structured-data/date-time-missing` no longer applies to `Event`: Google accepts a date alone for an all-day event. `BroadcastEvent` still needs a date-time, and an `Event` time without zone is still reported by `date-timezone-missing`.
+
 ## [0.13.2] - 2026-12-10
 
 ### Added

@@ -1,5 +1,6 @@
 //! Date values in JSON-LD (#167): ISO 8601 syntax, a time and zone where Google expects
-//! them, real calendar days and a sensible order. Walks every object of a block, so entities
+//! them (errors, as Google reports such values as invalid), real calendar days and a sensible
+//! order. Walks every object of a block, so entities
 //! nested in `@graph`, `mainEntity`, `author` and the like are covered as well.
 
 use serde_json::Value;
@@ -50,7 +51,9 @@ const DATE_TIME_EXPECTED: &[(&[&str], &[&str])] = &[
         &["coverageStartTime", "coverageEndTime"],
     ),
     (&["VideoObject"], &["uploadDate"]),
-    (&["Event", "BroadcastEvent"], &["startDate", "endDate"]),
+    // `Event` is not listed: Google accepts a date alone for an all-day event. A time without
+    // zone is still reported by `date-timezone-missing`.
+    (&["BroadcastEvent"], &["startDate", "endDate"]),
 ];
 
 /// A parsed ISO 8601 value. `time` and `zone` are `None` where the value has none.
@@ -250,7 +253,7 @@ fn check_object(
             continue;
         };
         let report = |rule: &str, severity: Severity, message: String, help: &str| {
-            Finding::review(rule, message)
+            Finding::fail(rule, message)
                 .with_severity(severity)
                 .at(at.clone())
                 .with_help(help.to_string())
@@ -258,7 +261,7 @@ fn check_object(
         let Some(parsed) = parse(text.trim()) else {
             findings.push(report(
                 "structured-data/date-invalid",
-                Severity::Medium,
+                Severity::High,
                 format!("JSON-LD {label} '{property}' is not a valid ISO 8601 date: '{text}'"),
                 "Use YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS±HH:MM with a day that exists",
             ));
@@ -267,14 +270,14 @@ fn check_object(
         if expects_date_time(property) && parsed.time.is_none() {
             findings.push(report(
                 "structured-data/date-time-missing",
-                Severity::Low,
+                Severity::High,
                 format!("JSON-LD {label} '{property}' has no time of day: '{text}'"),
                 "Google expects a full ISO 8601 date-time with time zone, e.g. 2026-11-15T10:00:00+01:00",
             ));
         } else if parsed.time.is_some() && parsed.zone.is_none() {
             findings.push(report(
                 "structured-data/date-timezone-missing",
-                Severity::Low,
+                Severity::High,
                 format!("JSON-LD {label} '{property}' has a time but no time zone: '{text}'"),
                 "Append Z or an offset such as +01:00, e.g. 2026-11-15T10:00:00+01:00",
             ));

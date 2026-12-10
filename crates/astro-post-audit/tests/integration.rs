@@ -6797,6 +6797,60 @@ fn json_ld_dates_are_checked_in_every_node_and_nested_entity() {
 }
 
 #[test]
+fn json_ld_event_may_have_a_date_only_but_other_date_times_may_not() {
+    // All-day event: Google accepts a date alone.
+    assert!(json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Event","startDate":"2026-12-24","endDate":"2026-12-24"}"#
+    )
+    .is_empty());
+    // A broadcast event is a publication: it needs a date-time.
+    assert_eq!(
+        json_ld_date_ids(
+            r#"{"@context":"https://schema.org","@type":"BroadcastEvent","startDate":"2026-12-24"}"#
+        ),
+        ["structured-data/date-time-missing"]
+    );
+    // Other types: a date without time and a time without zone both fail.
+    for (ld, rule) in [
+        (
+            r#"{"@context":"https://schema.org","@type":"VideoObject","uploadDate":"2026-11-15"}"#,
+            "structured-data/date-time-missing",
+        ),
+        (
+            r#"{"@context":"https://schema.org","@type":"BlogPosting","datePublished":"2026-11-15T10:00"}"#,
+            "structured-data/date-timezone-missing",
+        ),
+        (
+            r#"{"@context":"https://schema.org","@type":"Article","dateModified":"15.11.2026"}"#,
+            "structured-data/date-invalid",
+        ),
+    ] {
+        assert_eq!(json_ld_date_ids(ld), [rule]);
+    }
+}
+
+#[test]
+fn json_ld_date_format_problems_are_errors() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test page title here</title><link rel="canonical" href="https://example.com/"><script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfilePage","dateModified":"2026-11-15"}</script></head><body><main><h1>Heading</h1></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"structured_data":{"check_json_ld":true}}"#,
+    );
+    let finding = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["rule_id"] == "structured-data/date-time-missing")
+        .expect("date-time-missing finding");
+    assert_eq!(finding["severity"], "high");
+}
+
+#[test]
 fn json_ld_invalid_dates_and_wrong_order_are_reported() {
     let ids = json_ld_date_ids(
         r#"{"@context":"https://schema.org","@type":"Product","offers":{"@type":"Offer","priceValidUntil":"2026-02-30"}}"#,
