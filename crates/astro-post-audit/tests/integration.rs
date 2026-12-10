@@ -6612,3 +6612,107 @@ fn text_run_prints_module_summary_line() {
     );
     assert!(!stderr.contains("off: html_validation"), "{stderr}");
 }
+
+// ---- barrierlab fixes: style-cascade 0.4.4, a11y-rules 0.31.7 (#163, #164, #150, #156, #151) ----
+
+/// One page with `body` as its main content and `css` as `/s.css`; returns the rule ids of
+/// the findings, with the given extra config merged in.
+fn rule_ids_for(body: &str, css: &str, config: &str, lang: &str) -> Vec<String> {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        format!(
+            r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test page title here</title><link rel="canonical" href="https://example.com/"><link rel="stylesheet" href="/s.css"></head><body><main><h1>Heading</h1>{body}</main></body></html>"#
+        ),
+    )
+    .unwrap();
+    fs::write(dir.path().join("s.css"), css).unwrap();
+    let (json, _) = run_audit_json(dir.path(), config);
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+const PARA: &str =
+    "<p>Some paragraph text that is long enough to be checked by the audit tool here.</p>";
+const BASE_CFG: &str = r#"{"site":{"base_url":"https://example.com"}}"#;
+
+#[test]
+fn stylesheets_host_in_a_selector_list_does_not_hide_theme_variables() {
+    // Tailwind v4 writes `:root,:host{…}`; `:host` matches nothing, `:root` still applies (#163).
+    let css = ":root,:host{--bg:#fafafa;--fg:#222}body{color:var(--fg);background-color:var(--bg)}";
+    let ids = rule_ids_for(PARA, css, BASE_CFG, "en");
+    assert!(
+        !ids.iter().any(|id| id == "contrast/text-undetermined"),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn stylesheets_pseudo_element_rules_do_not_style_the_element() {
+    // `::placeholder{line-height:1}` styles the placeholder only (#164).
+    let cfg = r#"{"site":{"base_url":"https://example.com"},"content_style":{"enabled":true}}"#;
+    for pseudo in ["::placeholder", "::-webkit-calendar-picker-indicator"] {
+        let css = format!("body{{line-height:1.6}}{pseudo}{{line-height:1}}");
+        let ids = rule_ids_for(PARA, &css, cfg, "en");
+        assert!(
+            !ids.iter().any(|id| id == "text/line-height-tight"),
+            "{pseudo}: {ids:?}"
+        );
+    }
+    // The element's own rule still counts.
+    let ids = rule_ids_for(PARA, "p{line-height:1}", cfg, "en");
+    assert!(
+        ids.iter().any(|id| id == "text/line-height-tight"),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn aria_menubar_with_submenu_or_sibling_has_children() {
+    // A menubar owns menuitems even when other elements sit beside them (#150).
+    let menubars = [
+        r#"<ul role="menubar"><li role="none"><a href="/a/" role="menuitem">A</a></li><li role="none"><button type="button" role="menuitem" aria-expanded="false" aria-haspopup="true">More</button><ul role="menu" aria-label="More"><li role="none"><a href="/b/" role="menuitem">B</a></li></ul></li></ul>"#,
+        r#"<ul role="menubar"><li role="none"><a href="/a/" role="menuitem">A</a><span>x</span></li></ul>"#,
+        r#"<div role="menubar"><a href="/a/" role="menuitem">A</a><span>x</span></div>"#,
+    ];
+    for menubar in menubars {
+        let ids = rule_ids_for(menubar, "", BASE_CFG, "en");
+        assert!(
+            !ids.iter().any(|id| id == "aria/required-children-missing"),
+            "{menubar}: {ids:?}"
+        );
+    }
+}
+
+#[test]
+fn links_german_start_is_not_a_generic_name() {
+    // "Start" is the ordinary label of the home link on a German site (#156).
+    let link = r#"<nav aria-label="Hauptnavigation"><a href="/">Start</a></nav>"#;
+    let ids = rule_ids_for(link, "", BASE_CFG, "de");
+    assert!(!ids.iter().any(|id| id == "links/generic-name"), "{ids:?}");
+}
+
+#[test]
+fn motion_guard_through_another_class_of_the_element_is_recognised() {
+    // `.wave` guards `.wave-1` through the same element, later and with equal specificity (#151).
+    let body = r#"<div class="waves"><div class="wave wave-1"></div></div>"#;
+    let anim = ".wave-1{animation:drift 10s linear infinite}@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-100px)}}";
+    let guarded =
+        format!("{anim}@media (prefers-reduced-motion:reduce){{.wave{{animation:none}}}}");
+    let ids = rule_ids_for(body, &guarded, BASE_CFG, "en");
+    assert!(
+        !ids.iter().any(|id| id == "motion/reduced-motion-ignored"),
+        "{ids:?}"
+    );
+    // A guard that never matches the animated element does not count.
+    let wrong = format!("{anim}@media (prefers-reduced-motion:reduce){{.other{{animation:none}}}}");
+    let ids = rule_ids_for(body, &wrong, BASE_CFG, "en");
+    assert!(
+        ids.iter().any(|id| id == "motion/reduced-motion-ignored"),
+        "{ids:?}"
+    );
+}

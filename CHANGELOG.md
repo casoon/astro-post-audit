@@ -12,6 +12,10 @@ reconstructed from the git history and the README release notes.
 
 ### Fixed
 
+- **Accessibility:** `a11y.stylesheets` resolves custom properties declared in `:root,:host{…}`, which Tailwind v4 writes for its whole theme; every such page reported `contrast/text-undetermined` before (#163). Rules for pseudo-elements such as `::placeholder` or `::-webkit-calendar-picker-indicator` no longer change the style of the element itself, which made `text/line-height-tight` report every paragraph on a Tailwind site (#164).
+- **ARIA:** `aria/required-children-missing` accepts a `menubar` that owns a `menuitem` next to a submenu or other elements (#150).
+- **Links:** `links/generic-name` no longer flags the German home link "Start" (#156).
+- **Motion:** `motion/reduced-motion-ignored` recognises a `prefers-reduced-motion` guard that matches the animated element through another of its classes (#151).
 - **Error pages:** `error-pages/404-not-wired` is no longer reported when the Wrangler config has a Worker script (`main`): the Worker decides what unknown paths return, and `not_found_handling = "404-page"` would answer them before it runs (#147).
 - **Privacy and security:** `privacy-security/csp-readiness-inline-script` no longer counts an inline script whose `sha256-` hash a `<meta http-equiv="content-security-policy">` lists in `script-src` (or `default-src`), as Astro's `security.csp` writes it (#146).
 - **HTML validation:** `list` on an `<input>` that points at a `<datalist>` by id and `headers` on a cell that names `<th>` ids are no longer reported as broken references; html-conform 0.9.2 resolves the ids (casoon/barrierlab#324).
