@@ -6717,6 +6717,37 @@ fn motion_guard_through_another_class_of_the_element_is_recognised() {
     );
 }
 
+#[test]
+fn closed_overlay_in_static_html_passes_with_inert() {
+    // A scripted overlay rests as `inert` in the markup; `role="dialog"`, its name and
+    // `aria-hidden` must not make the closed state fail (#149).
+    let overlays = [
+        r#"<div id="mobile-menu" role="dialog" aria-modal="true" aria-label="Navigation" inert><p>Contact us</p><a href="/">Start</a></div>"#,
+        r#"<div id="mobile-menu" role="dialog" aria-modal="true" aria-label="Navigation" aria-hidden="true" inert><a href="/">Start</a></div>"#,
+    ];
+    for overlay in overlays {
+        let ids = rule_ids_for(overlay, "", BASE_CFG, "en");
+        for rule in [
+            "inert/dialog-inert",
+            "keyboard/hidden-focusable",
+            "landmarks/content-outside",
+        ] {
+            assert!(
+                !ids.iter().any(|id| id == rule),
+                "{overlay}: {rule} in {ids:?}"
+            );
+        }
+    }
+    // An open native dialog that is inert is still a mistake.
+    let ids = rule_ids_for(
+        r#"<dialog open inert aria-label="Menu"><a href="/">Start</a></dialog>"#,
+        "",
+        BASE_CFG,
+        "en",
+    );
+    assert!(ids.iter().any(|id| id == "inert/dialog-inert"), "{ids:?}");
+}
+
 // ---- JSON-LD dates (#167) ----
 
 fn json_ld_date_ids(ld: &str) -> Vec<String> {

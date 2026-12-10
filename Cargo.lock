@@ -4,24 +4,24 @@ version = 4
 
 [[package]]
 name = "a11y-dom"
-version = "0.31.7"
+version = "0.31.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9342ea4676a37109eed681a8c902641b379414f23b9c318b8cd93463c4e0053c"
+checksum = "0e5b5aedc2a45c1baeb97acb86cf4c49ce97631b94a30ac4cd0c858701f9c88e"
 
 [[package]]
 name = "a11y-report"
-version = "0.31.7"
+version = "0.31.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae3b3d6fa8d8c8c4dc87d42ad99c0053e7a4a1c5b6ea7ebd74f1b2bd2143fad4"
+checksum = "b66d5fa385362fb4293f6fd34396f29801d2ae15d8294fb27b1e43c39443cecf"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "a11y-rules"
-version = "0.31.7"
+version = "0.31.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d010d62ad6734373263e74a9bd630d0b9ff3b0d3c0839184da85d1bf6c6aa71f"
+checksum = "9dfc589ea8537aeefb1db64ef305d34006979057bbe2b1c24b4fa6f7a2a280dc"
 dependencies = [
  "a11y-dom",
  "a11y-report",
@@ -50,9 +50,9 @@ dependencies = [
 
 [[package]]
 name = "accname"
-version = "0.31.5"
+version = "0.31.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24a0eb9d395d9ccecacebe563ac737f6e70b62d20812711d097b208e5de5953d"
+checksum = "4bcb34b11e8472f1c4c7574ac7cbda5e08ab6db64bf183709911a70363541090"
 dependencies = [
  "a11y-dom",
 ]

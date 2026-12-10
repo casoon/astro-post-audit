@@ -16,6 +16,7 @@ reconstructed from the git history and the README release notes.
 
 ### Fixed
 
+- **Accessibility:** a closed overlay written as `<div role="dialog" aria-modal="true" aria-label="…" inert>` passes: `inert/dialog-inert` fires only for an open `<dialog open>`, and `landmarks/content-outside` skips content inside an inert subtree (#149).
 - **Accessibility:** `a11y.stylesheets` resolves custom properties declared in `:root,:host{…}`, which Tailwind v4 writes for its whole theme; every such page reported `contrast/text-undetermined` before (#163). Rules for pseudo-elements such as `::placeholder` or `::-webkit-calendar-picker-indicator` no longer change the style of the element itself, which made `text/line-height-tight` report every paragraph on a Tailwind site (#164).
 - **ARIA:** `aria/required-children-missing` accepts a `menubar` that owns a `menuitem` next to a submenu or other elements (#150).
 - **Links:** `links/generic-name` no longer flags the German home link "Start" (#156).
