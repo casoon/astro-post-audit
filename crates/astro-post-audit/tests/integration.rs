@@ -6716,3 +6716,72 @@ fn motion_guard_through_another_class_of_the_element_is_recognised() {
         "{ids:?}"
     );
 }
+
+// ---- JSON-LD dates (#167) ----
+
+fn json_ld_date_ids(ld: &str) -> Vec<String> {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        format!(
+            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test page title here</title><link rel="canonical" href="https://example.com/"><script type="application/ld+json">{ld}</script></head><body><main><h1>Heading</h1></main></body></html>"#
+        ),
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"structured_data":{"check_json_ld":true}}"#,
+    );
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["rule_id"].as_str().unwrap().to_string())
+        .filter(|id| id.starts_with("structured-data/date-"))
+        .collect()
+}
+
+#[test]
+fn json_ld_dates_are_checked_in_every_node_and_nested_entity() {
+    // Date only where Google expects a date-time, in a @graph node (#167).
+    let ids = json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@graph":[{"@type":"ProfilePage","dateModified":"2026-11-15"}]}"#,
+    );
+    assert_eq!(ids, ["structured-data/date-time-missing"]);
+    // Complete values: no finding.
+    assert!(json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Article","datePublished":"2026-11-15T10:00:00+01:00","dateModified":"2026-11-16T08:00:00Z"}"#
+    )
+    .is_empty());
+    // A date is fine where Google does not ask for a time.
+    assert!(json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Organization","foundingDate":"1999-05-01"}"#
+    )
+    .is_empty());
+    // Nested entity: an Event inside an Article.
+    let ids = json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Article","about":{"@type":"Event","startDate":"2026-11-15T10:00:00"}}"#,
+    );
+    assert_eq!(ids, ["structured-data/date-timezone-missing"]);
+}
+
+#[test]
+fn json_ld_invalid_dates_and_wrong_order_are_reported() {
+    let ids = json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Product","offers":{"@type":"Offer","priceValidUntil":"2026-02-30"}}"#,
+    );
+    assert_eq!(ids, ["structured-data/date-invalid"]);
+    let ids = json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Article","datePublished":"2026-11-16T10:00:00Z","dateModified":"2026-11-15T10:00:00Z"}"#,
+    );
+    assert_eq!(ids, ["structured-data/date-order"]);
+    let ids = json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"Event","startDate":"2026-11-15T10:00:00+01:00","endDate":"2026-11-15T08:00:00Z"}"#,
+    );
+    assert_eq!(ids, ["structured-data/date-order"]);
+    // Same day, date-only against a date-time: not an order error.
+    assert!(json_ld_date_ids(
+        r#"{"@context":"https://schema.org","@type":"WebPage","datePublished":"2026-11-15T10:00:00Z","dateModified":"2026-11-15"}"#
+    )
+    .is_empty());
+}
