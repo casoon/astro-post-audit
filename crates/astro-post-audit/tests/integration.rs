@@ -6796,6 +6796,48 @@ fn json_ld_dates_are_checked_in_every_node_and_nested_entity() {
     assert_eq!(ids, ["structured-data/date-timezone-missing"]);
 }
 
+/// Messages of the `structured-data/missing-property` findings for one JSON-LD block.
+fn json_ld_missing_properties(ld: &str) -> Vec<String> {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        format!(
+            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test page title here</title><link rel="canonical" href="https://example.com/"><script type="application/ld+json">{ld}</script></head><body><main><h1>Heading</h1></main></body></html>"#
+        ),
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"structured_data":{"check_json_ld":true}}"#,
+    );
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == "structured-data/missing-property")
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn json_ld_reference_to_a_node_of_the_same_graph_counts_as_that_node() {
+    let graph = |main_entity: &str| {
+        format!(
+            r##"{{"@context":"https://schema.org","@graph":[{{"@type":"ProfilePage","name":"Ada","mainEntity":{main_entity}}},{{"@type":"Person","@id":"https://example.com/#person","name":"Ada"}}]}}"##
+        )
+    };
+    // The person is on the page: its name and type count for `mainEntity`.
+    assert!(
+        json_ld_missing_properties(&graph(r##"{"@id":"https://example.com/#person"}"##)).is_empty()
+    );
+    // A reference to a node that is not on the page still lacks the name.
+    let missing = json_ld_missing_properties(&graph(r##"{"@id":"https://example.com/#nobody"}"##));
+    assert!(
+        missing.iter().any(|m| m.contains("mainEntity.name")),
+        "{missing:?}"
+    );
+}
+
 #[test]
 fn json_ld_event_may_have_a_date_only_but_other_date_times_may_not() {
     // All-day event: Google accepts a date alone.
