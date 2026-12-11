@@ -4009,9 +4009,9 @@ dependencies = [
 
 [[package]]
 name = "web-checks"
-version = "0.10.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "276071af69a145d7438399af64808b68dc95ffbdecdaa0118f9a6e0175f9daa5"
+checksum = "a83feb97c21d93ae86131396aa250312a5217e9161f159cbbb882a730b6f8be3"
 dependencies = [
  "serde",
  "serde_json",

@@ -8,6 +8,7 @@ reconstructed from the git history and the README release notes.
 
 ### Changed
 
+- **Dependencies:** `web-checks` 0.10 to 0.12 (structured-data ruleset `2026-12-11`: new Google profiles for image metadata, paywalled content, discussion forum, Q&A page, course list, employer aggregate rating and review snippet; `ImageObject`, `QAPage`, `DiscussionForumPosting` and review markup are now checked against them; FAQ is classed as retired by Google).
 - **Pages:** the project site uses the current shared theme (0.27.0).
 - **Pages:** the footer links the matching CASOON service page.
 
