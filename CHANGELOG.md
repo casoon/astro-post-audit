@@ -6,6 +6,12 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-11
+
+### Changed
+
+- **Structured data:** a missing required property reads as what it is, a precondition of the rich result, not a schema error: `JSON-LD SoftwareApplication: Google shows no software application rich result without 'offers.price'` (alternatives as `one of 'aggregateRating', 'review'`; features that depend on the page add `(applies if …)`). Rule ids, severities and the help text are unchanged.
+
 ## [0.14.1] - 2026-12-11
 
 ### Changed

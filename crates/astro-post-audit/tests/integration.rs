@@ -6820,6 +6820,24 @@ fn json_ld_missing_properties(ld: &str) -> Vec<String> {
 }
 
 #[test]
+fn missing_required_property_is_worded_as_a_rich_result_precondition() {
+    let missing = json_ld_missing_properties(
+        r#"{"@context":"https://schema.org","@type":"SoftwareApplication","name":"App"}"#,
+    );
+    assert!(
+        missing.iter().any(|m| m
+            == "JSON-LD SoftwareApplication: Google shows no software application rich result without 'offers.price'"),
+        "{missing:?}"
+    );
+    assert!(
+        missing
+            .iter()
+            .any(|m| m.contains("without one of 'aggregateRating', 'review'")),
+        "{missing:?}"
+    );
+}
+
+#[test]
 fn json_ld_reference_to_a_node_of_the_same_graph_counts_as_that_node() {
     let graph = |main_entity: &str| {
         format!(

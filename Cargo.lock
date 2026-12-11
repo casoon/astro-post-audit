@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "astro-post-audit"
-version = "0.14.1"
+version = "0.14.2"
 dependencies = [
  "a11y-dom",
  "a11y-report",
