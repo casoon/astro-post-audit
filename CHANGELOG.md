@@ -6,6 +6,8 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-11
+
 ### Changed
 
 - **Dependencies:** `web-checks` 0.12 to 0.13: an `ItemList` entry may carry its URL in the embedded `item` (`item.url`), and `bestRating`/`worstRating` are no longer recommended for a `ratingValue` from 1 to 5.
