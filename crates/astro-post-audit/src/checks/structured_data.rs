@@ -50,6 +50,8 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 
             let texts: Vec<String> = scripts.iter().map(|s| s.text().collect()).collect();
             let blocks = sd::parse_blocks(&texts);
+            // `{"@id": …}` references to nodes of the same page read as those nodes.
+            let resolved = sd::resolve_references(&blocks);
             let selector = |i: usize| format!("script[type='application/ld+json']:nth({})", i + 1);
             let is_home = page.rel_path == "index.html";
 
@@ -82,7 +84,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                             for assessment in sd::assess_node(
                                 node_index,
                                 schema_type,
-                                &node.content,
+                                &resolved[i][node_index],
                                 sd::ProductRuleContext::Indeterminate,
                             ) {
                                 assessment_findings(&assessment, is_home, &at, &mut findings);
