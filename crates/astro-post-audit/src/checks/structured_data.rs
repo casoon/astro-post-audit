@@ -194,7 +194,12 @@ fn assessment_findings(
         findings.push(
             Finding::fail(
                 rule,
-                format!("JSON-LD {schema_type} is missing required property '{property}'"),
+                format!(
+                    "JSON-LD {schema_type}: Google shows no {} rich result without {}{}",
+                    feature_name(assessment.feature),
+                    required_subject(property),
+                    context_note(assessment),
+                ),
             )
             .with_severity(severity)
             .at(at.clone())
@@ -221,6 +226,39 @@ fn assessment_findings(
             )),
         );
     }
+}
+
+/// `'a'`, or `one of 'a', 'b'` for alternatives written as `a | b`.
+fn required_subject(property: &str) -> String {
+    if property.contains(" | ") {
+        let list: Vec<String> = property.split(" | ").map(|p| format!("'{p}'")).collect();
+        format!("one of {}", list.join(", "))
+    } else {
+        format!("'{property}'")
+    }
+}
+
+/// The rich-result feature as words, `software_application` → `software application`.
+fn feature_name(feature: sd::SchemaFeature) -> String {
+    serde_json::to_value(feature)
+        .ok()
+        .and_then(|v| v.as_str().map(|s| s.replace('_', " ")))
+        .unwrap_or_default()
+}
+
+/// Features that depend on the page say so: the requirement applies only if it matches.
+fn context_note(assessment: &sd::SchemaRuleAssessment) -> String {
+    if assessment.availability != sd::SchemaFeatureAvailability::ContextDependent {
+        return String::new();
+    }
+    let condition = match assessment.feature {
+        sd::SchemaFeature::MerchantListing => "the page is a merchant listing",
+        sd::SchemaFeature::ItemList | sd::SchemaFeature::CourseList => {
+            "the list is shown as a carousel"
+        }
+        _ => "the page matches the feature",
+    };
+    format!(" (applies if {condition})")
 }
 
 /// Rule id and severity for a missing required property. The dedicated ids
