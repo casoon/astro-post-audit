@@ -68,11 +68,8 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 .is_some_and(|set| set.is_match(&page.rel_path))
         })
         .flat_map(|page| {
-            let text = content_text(
-                page,
-                &content_sel,
-                cs.content_selector == DEFAULT_CONTENT_SELECTOR,
-            );
+            let default_selector = cs.content_selector == DEFAULT_CONTENT_SELECTOR;
+            let text = content_text(page, &content_sel, default_selector, false);
             let word_count = text.split_whitespace().count();
             if word_count == 0 {
                 return Vec::new();
@@ -83,7 +80,9 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 .filter(|cr| rule_applies_to_page_language(cr.rule, page.html_lang.as_deref()))
                 .filter_map(|cr| evaluate_rule(cr, &text, word_count, page, &cs.content_selector))
                 .collect();
-            if let Some(finding) = language_mismatch_finding(page, &text, cs) {
+            // Die Spracherkennung zählt nur Text in der Seitensprache.
+            let own_language_text = content_text(page, &content_sel, default_selector, true);
+            if let Some(finding) = language_mismatch_finding(page, &own_language_text, cs) {
                 findings.push(finding);
             }
             findings
@@ -107,11 +106,16 @@ fn content_text(
     page: &PageInfo,
     content_selector: &Selector,
     use_default_conventions: bool,
+    own_language_only: bool,
 ) -> String {
     let html = page.parse_html();
+    let page_language = own_language_only
+        .then(|| primary_language(page.html_lang.as_deref()))
+        .flatten();
+    let page_language = page_language.as_deref();
     if use_default_conventions {
         return primary_content_root(&html)
-            .map(|element| content_text_from_element(element, true))
+            .map(|element| content_text_from_element(element, true, page_language))
             .unwrap_or_default();
     }
 
@@ -123,7 +127,7 @@ fn content_text(
                 .filter_map(ElementRef::wrap)
                 .any(|ancestor| content_selector.matches(&ancestor))
         })
-        .map(|element| content_text_from_element(element, false))
+        .map(|element| content_text_from_element(element, false, page_language))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -142,10 +146,26 @@ fn primary_content_root(html: &Html) -> Option<ElementRef<'_>> {
         .or_else(|| html.select(&prose).next())
 }
 
-fn content_text_from_element(element: ElementRef<'_>, exclude_layout: bool) -> String {
+/// `page_language`: Text unter einem `lang`, das davon abweicht (`<li lang="en">`),
+/// ist ausgezeichnet fremdsprachig und fällt heraus.
+fn content_text_from_element(
+    element: ElementRef<'_>,
+    exclude_layout: bool,
+    page_language: Option<&str>,
+) -> String {
     element
         .descendants()
         .filter_map(|node| {
+            let foreign = page_language.is_some_and(|page_language| {
+                node.ancestors()
+                    .filter_map(ElementRef::wrap)
+                    .find_map(|a| a.attr("lang").or_else(|| a.attr("xml:lang")))
+                    .and_then(|language| primary_language(Some(language)))
+                    .is_some_and(|l| !l.is_empty() && l != page_language)
+            });
+            if foreign {
+                return None;
+            }
             if exclude_layout
                 && node
                     .ancestors()

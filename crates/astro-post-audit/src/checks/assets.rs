@@ -28,6 +28,8 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 }
 
 fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
+    let ignore =
+        super::links::ignore_patterns(&config.links.ignore).expect("validated links.ignore");
     let img_sel = Selector::parse("img[src]").unwrap();
     let script_sel = Selector::parse("script[src]").unwrap();
     let link_sel = Selector::parse("link[rel='stylesheet'][href]").unwrap();
@@ -44,66 +46,29 @@ fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             let mut findings = Vec::new();
             let html = page.parse_html();
 
-            // Check img[src]
-            for el in html.select(&img_sel) {
-                if let Some(src) = el.value().attr("src") {
-                    if should_check_asset(src) {
-                        check_asset_exists(
-                            index,
-                            src,
-                            &page.rel_path,
-                            "img[src]",
-                            &mut findings,
-                        );
+            let mut check = |src: &str, selector: &str| {
+                if !should_check_asset(src) || super::links::ignored(&ignore, src, &page.route, index) { return; }
+                match super::links::configured_target(src, &page.route, index, config) {
+                    Ok(target) if should_check_asset(target) && !super::links::ignored(&ignore, target, &page.route, index) => {
+                        check_asset_exists(index, target, &page.rel_path, selector, &mut findings);
                     }
+                    Err(()) => findings.push(Finding::fail("assets/broken", format!("Redirect loop for '{src}'"))
+                        .with_severity(Severity::High).at(Location::file(page.rel_path.clone()).with_selector(selector))),
+                    _ => {}
+                }
+            };
+            for (selector, attr, hint) in [
+                (&img_sel, "src", "img[src]"),
+                (&script_sel, "src", "script[src]"),
+                (&link_sel, "href", "link[href]"),
+            ] {
+                for el in html.select(selector) {
+                    check(el.attr(attr).unwrap(), hint);
                 }
             }
-
-            // Check script[src]
-            for el in html.select(&script_sel) {
-                if let Some(src) = el.value().attr("src") {
-                    if should_check_asset(src) {
-                        check_asset_exists(
-                            index,
-                            src,
-                            &page.rel_path,
-                            "script[src]",
-                            &mut findings,
-                        );
-                    }
-                }
-            }
-
-            // Check link[href] (stylesheets)
-            for el in html.select(&link_sel) {
-                if let Some(href) = el.value().attr("href") {
-                    if should_check_asset(href) {
-                        check_asset_exists(
-                            index,
-                            href,
-                            &page.rel_path,
-                            "link[href]",
-                            &mut findings,
-                        );
-                    }
-                }
-            }
-
-            // Check source[srcset] / img[srcset]
             for el in html.select(&srcset_sel) {
-                if let Some(srcset) = el.value().attr("srcset") {
-                    for entry in srcset.split(',') {
-                        let src = entry.split_whitespace().next().unwrap_or("");
-                        if !src.is_empty() && should_check_asset(src) {
-                            check_asset_exists(
-                                index,
-                                src,
-                                &page.rel_path,
-                                "srcset",
-                                &mut findings,
-                            );
-                        }
-                    }
+                for src in srcset_urls(el.attr("srcset").unwrap()) {
+                    check(src, "srcset");
                 }
             }
 
@@ -129,6 +94,26 @@ fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             findings
         })
         .collect()
+}
+
+/// Candidate URLs may contain commas (data URLs and CDN transformation paths).
+pub(crate) fn srcset_urls(mut input: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        input = input.trim_start_matches(|c: char| c == ',' || c.is_ascii_whitespace());
+        if input.is_empty() {
+            return None;
+        }
+        let end = input
+            .find(|c: char| c.is_ascii_whitespace())
+            .unwrap_or(input.len());
+        let (token, rest) = input.split_at(end);
+        input = if token.ends_with(',') {
+            rest
+        } else {
+            rest.split_once(',').map_or("", |(_, tail)| tail)
+        };
+        Some(token.trim_end_matches(','))
+    })
 }
 
 fn should_check_asset(src: &str) -> bool {

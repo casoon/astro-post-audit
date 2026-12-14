@@ -101,6 +101,8 @@ export interface RulesConfig {
      * `links/broken` and `sitemap/entry-not-in-dist` checks. @default []
      */
     known_routes?: string[];
+    /** URL globs skipped by link and broken-asset checks. * matches within a path segment. */
+    ignore?: string[];
   };
   /** Sitemap cross-reference checks. */
   sitemap?: {
@@ -408,6 +410,8 @@ export interface RulesConfig {
   external_links?: {
     /** Enable external link checking. @default false */
     enabled?: boolean;
+    /** Include external img src and img/source srcset candidates when enabled. @default false */
+    check_images?: boolean;
     /** Timeout per request in milliseconds. @default 3000 */
     timeout_ms?: number;
     /** Maximum concurrent requests. @default 10 */
@@ -960,6 +964,7 @@ export default function postAudit(
   let siteUrl: string | undefined;
   let rootDir: string | undefined;
   let astroTrailingSlash: "always" | "never" | "ignore" | undefined;
+  let astroRedirects: Record<string, string> = {};
   let astroBase: string | undefined;
   let astroOutput: string | undefined;
   let astroClientDir: string | undefined;
@@ -976,6 +981,15 @@ export default function postAudit(
         }
         // Bridge Astro's base: pages live under it in public URLs, at the root of dist/
         astroBase = config.base;
+        const prefix = astroBase?.replace(/\/+$/, "") ?? "";
+        astroRedirects = Object.fromEntries(
+          Object.entries(config.redirects ?? {})
+            .filter(([route]) => !route.includes("["))
+            .map(([route, redirect]) => {
+              const dest = typeof redirect === "string" ? redirect : redirect.destination;
+              return [prefix + route, dest.startsWith("/") && !dest.startsWith("//") ? prefix + dest : dest];
+            }),
+        );
         // buildOutput (Astro v7+) is resolved after adapter overrides; fall back
         // to config.output for Astro v5/v6 where buildOutput is not provided.
         astroOutput = (buildOutput as string | undefined) ?? config.output;
@@ -1092,8 +1106,9 @@ export default function postAudit(
           ...resolvedRules,
         };
         const basePath = astroBase?.replace(/\/+$/, "");
-        if (site || basePath) {
+        if (site || basePath || Object.keys(astroRedirects).length) {
           stdinConfig.site = {
+            ...(Object.keys(astroRedirects).length ? { redirects: astroRedirects } : {}),
             ...(site ? { base_url: site } : {}),
             ...(basePath ? { base_path: basePath } : {}),
           };

@@ -97,6 +97,8 @@ export interface RulesConfig {
          * `links/broken` and `sitemap/entry-not-in-dist` checks. @default []
          */
         known_routes?: string[];
+        /** URL globs skipped by link and broken-asset checks. * matches within a path segment. */
+        ignore?: string[];
     };
     /** Sitemap cross-reference checks. */
     sitemap?: {
@@ -404,6 +406,8 @@ export interface RulesConfig {
     external_links?: {
         /** Enable external link checking. @default false */
         enabled?: boolean;
+        /** Include external img src and img/source srcset candidates when enabled. @default false */
+        check_images?: boolean;
         /** Timeout per request in milliseconds. @default 3000 */
         timeout_ms?: number;
         /** Maximum concurrent requests. @default 10 */

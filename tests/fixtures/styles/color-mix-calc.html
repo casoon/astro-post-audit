@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>color-mix with calc percentage</title>
+<style>
+body{background:#fff;color:#000}
+.logo{color:color-mix(in srgb, var(--d) calc(var(--on-dark,0) * 100%), var(--l))}
+@media (forced-colors:active){.logo{color:linktext}}
+</style>
+</head>
+<body>
+<main>
+<h1>Logo colour</h1>
+<p class="logo" style="--l:#000;--d:#fff">Logo text</p>
+</main>
+</body>
+</html>

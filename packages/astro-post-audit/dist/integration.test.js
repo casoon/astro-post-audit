@@ -429,11 +429,11 @@ describe("postAudit", () => {
         const integration = postAudit({}, deps);
         const configDone = integration.hooks["astro:config:done"];
         configDone({
-            config: { site: new URL("https://example.com"), base: "/site/", root: new URL("file:///tmp/") },
+            config: { site: new URL("https://example.com"), base: "/site/", redirects: { "/old": { status: 301, destination: "/new" }, "/ext": "https://example.org", "/[id]": "/item/[id]" }, root: new URL("file:///tmp/") },
             buildOutput: "static",
         });
         const hook = integration.hooks["astro:build:done"];
         hook({ dir: new URL("file:///tmp/dist/"), logger: makeLogger().logger });
-        assert.deepEqual(config.site, { base_url: "https://example.com/", base_path: "/site" });
+        assert.deepEqual(config.site, { base_url: "https://example.com/", base_path: "/site", redirects: { "/site/old": "/site/new", "/site/ext": "https://example.org" } });
     });
 });

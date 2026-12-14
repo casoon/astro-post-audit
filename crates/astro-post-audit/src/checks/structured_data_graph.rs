@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use scraper::Selector;
 use serde_json::Value;
 
+use crate::checks::links::build_known_routes_set;
 use crate::config::Config;
 use crate::discovery::SiteIndex;
 use crate::normalize;
@@ -149,6 +150,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         }
     }
 
+    let known_routes = build_known_routes_set(&config.links.known_routes);
     for snap in snapshots {
         let Some(entity_url) = &snap.url else {
             continue;
@@ -158,7 +160,12 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         }
         if let Some(route) = normalize::resolve_href(entity_url, "/", index.base_url.as_deref()) {
             let norm = normalize::normalize_path(&route, &config.url_normalization);
-            if !index.route_exists(&norm) {
+            // Eine Route außerhalb der `base` dieses Builds (die Entität einer
+            // anderen App derselben Domain) liegt nicht in diesem dist; und was
+            // `links.known_routes` kennt, gilt hier wie bei den Links.
+            let outside_base = index.dist_path_for(&route).is_none();
+            let is_known_route = known_routes.as_ref().is_some_and(|set| set.is_match(&norm));
+            if !outside_base && !is_known_route && !index.route_exists(&norm) {
                 findings.push(Finding::review("structured-data-graph/internal-url-missing", format!(
                         "Structured data entity '{}' references internal URL '{}' that is missing in dist",
                         snap.entity_id, entity_url

@@ -6,6 +6,21 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Links:** URL globs in `rules.links.ignore` exclude matching targets from link and broken-asset checks.
+- **Links:** link checks follow configured Astro redirects with static source paths, including redirects without an emitted HTML page.
+- **External links:** `rules.external_links.check_images` includes external image URLs from `src` and `srcset` in the HTTP check.
+
+### Changed
+
+- **External links:** timeouts and connection resets trigger up to two retries with backoff.
+
+### Fixed
+
+- **Accessibility:** unmeasurable text contrast is informational. Findings identify the element by tag, classes and a short text excerpt (#179).
+- **Accessibility:** clipped screen-reader text is skipped in contrast checks (#179), and localized breadcrumb labels are recognized without a list (#180).
+
 ## [0.14.2] - 2026-12-11
 
 ### Changed
