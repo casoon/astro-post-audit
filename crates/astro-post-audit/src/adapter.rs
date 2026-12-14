@@ -386,6 +386,15 @@ impl Rendering for SeiteMitStilen<'_> {
         None
     }
 
+    /// Verläufe, `opacity` und `text-shadow`: die genauen Farbpaare statt einer
+    /// Stichprobe, wie in `a11y-static`. Fehlt ein Blatt, behauptet der Host keine.
+    fn color_pairs<'n>(&'n self, node: Self::N<'n>) -> Option<a11y_dom::ColorPairs> {
+        if self.unvollstaendig {
+            return None;
+        }
+        self.cascade.color_pairs(node)
+    }
+
     fn sampled_backdrop<'n>(&'n self, node: Self::N<'n>) -> Option<Backdrop> {
         if self.unvollstaendig {
             return None;

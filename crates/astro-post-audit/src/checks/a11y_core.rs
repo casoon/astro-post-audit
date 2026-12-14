@@ -214,7 +214,12 @@ fn verorten(
         if f.outcome == Outcome::Untested {
             f.severity = a11y_report::Severity::Low;
         }
-        if let Some(hint) = f.location.node.as_deref().and_then(|n| seite.element_hint(n)) {
+        if let Some(hint) = f
+            .location
+            .node
+            .as_deref()
+            .and_then(|n| seite.element_hint(n))
+        {
             f.message.push_str(&format!(" Element: {hint}."));
         }
     }

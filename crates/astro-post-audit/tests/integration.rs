@@ -5670,7 +5670,10 @@ fn localized_breadcrumb_without_a_list_marks_the_current_location() {
             r#"<html lang="de"><body><nav aria-label="{label}"><a href="/">Startseite</a> / <span>Kontakt</span></nav></body></html>"#
         )).unwrap();
         let (json, _) = run_audit_json(dir.path(), r#"{"preset":"standard"}"#);
-        let missing = json["findings"].as_array().unwrap().iter()
+        let missing = json["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
             .any(|f| f["rule_id"] == "navigation/location-missing");
         assert_eq!(missing, expect_missing, "{label}");
     }

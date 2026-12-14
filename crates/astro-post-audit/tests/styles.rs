@@ -267,16 +267,40 @@ fn svg_text_is_measured_by_fill() {
 #[test]
 fn unmeasurable_contrast_identifies_the_visible_element_as_info() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("index.html"), r#"
+    std::fs::write(
+        dir.path().join("index.html"),
+        r#"
         <style>.theme {color:color-mix(in hsl, red, blue)}
         .clip {position:absolute;clip:rect(0,0,0,0);overflow:hidden;width:1px;height:1px}</style>
         <p class="clip theme">Hidden label</p><p class="theme">Visible label</p>
-    "#).unwrap();
+    "#,
+    )
+    .unwrap();
     let json = run_audit_json(dir.path(), "{}").0;
     let findings = contrast(&json, "index.html");
     assert_eq!(ids(&findings), ["contrast/text-undetermined"]);
     assert_eq!(findings[0]["severity"], "low");
     let message = findings[0]["message"].as_str().unwrap();
-    assert!(message.contains("p.theme") && message.contains("Visible label"), "{message}");
+    assert!(
+        message.contains("p.theme") && message.contains("Visible label"),
+        "{message}"
+    );
     assert!(!message.contains("reported once"), "{message}");
+}
+
+#[test]
+fn svg_fill_attribute_is_measured_against_the_nearest_painted_ancestor() {
+    // `fill` as a presentation attribute, dark panel (a class) inside a white figure.
+    let json = run(AN);
+    let f = contrast(&json, "svg-text-attribute.html");
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn text_with_opacity_is_measured_not_undetermined() {
+    // `opacity: .85` on dark text over white still passes; the host hands the
+    // colour pairs to the rule instead of leaving the colour open.
+    let json = run(AN);
+    let f = contrast(&json, "opacity.html");
+    assert!(f.is_empty(), "{f:?}");
 }
