@@ -304,3 +304,12 @@ fn text_with_opacity_is_measured_not_undetermined() {
     let f = contrast(&json, "opacity.html");
     assert!(f.is_empty(), "{f:?}");
 }
+
+#[test]
+fn has_selector_decides_the_sibling_background() {
+    // `.banner:has(.stage)~:not(main)` paints the footer black with white text;
+    // the selector engine reads `:has()` instead of leaving the ground open.
+    let json = run(AN);
+    let f = contrast(&json, "has-sibling.html");
+    assert!(f.is_empty(), "{f:?}");
+}
