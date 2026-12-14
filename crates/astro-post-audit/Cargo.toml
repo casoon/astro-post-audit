@@ -20,10 +20,10 @@ path = "src/main.rs"
 # Der Vertrag liegt in barrierlab, nicht hier.
 a11y-report = "0.31"
 a11y-dom = "0.31"
-a11y-rules = "0.31"
+a11y-rules = "0.31.9"
 accname = "0.31"
 # Berechnete Stile ohne Browser: die Kaskade fuer die Darstellungs-Regeln (Kontrast).
-style-cascade = "0.4"
+style-cascade = "0.4.5"
 stylesheet-parse = "0.1.1"
 
 # CLI

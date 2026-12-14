@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen reader only text</title>
+<style>
+body{background:#fff;color:#000}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border-width:0}
+.theme{color:color-mix(in hsl, red, blue)}
+</style>
+</head>
+<body>
+<main>
+<h1>Screen reader only</h1>
+<p>Visible text on white. <span class="sr-only theme">Only for screen readers</span></p>
+</main>
+</body>
+</html>

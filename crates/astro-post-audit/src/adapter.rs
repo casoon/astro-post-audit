@@ -169,14 +169,37 @@ pub struct Seite<'a> {
 }
 
 impl<'a> Seite<'a> {
+    fn element(&self, node: &str) -> Option<scraper::ElementRef<'_>> {
+        let id = node.parse::<usize>().ok()?;
+        let current = self.html.tree.get(*self.index.nodes.get(id)?)?;
+        scraper::ElementRef::wrap(current).or_else(|| scraper::ElementRef::wrap(current.parent()?))
+    }
+
+    pub fn element_hint(&self, node: &str) -> Option<String> {
+        let element = self.element(node)?;
+        let mut hint = element.value().name().to_owned();
+        for class in element.value().classes() {
+            hint.push('.');
+            hint.push_str(class);
+        }
+        let mut chars = element
+            .text()
+            .flat_map(str::split_whitespace)
+            .flat_map(|word| std::iter::once(' ').chain(word.chars()))
+            .skip(1);
+        let mut excerpt: String = chars.by_ref().take(64).collect();
+        if chars.next().is_some() {
+            excerpt.push('…');
+        }
+        if !excerpt.is_empty() {
+            hint.push_str(&format!(" “{excerpt}”"));
+        }
+        Some(hint)
+    }
+
     /// A structural selector avoids escaping IDs and remains unique with duplicate IDs.
     pub fn selector(&self, node: &str) -> Option<String> {
-        let id = node.parse::<u32>().ok()?;
-        let tree_id = self.index.nodes.get(id as usize)?;
-        let mut current = self.html.tree.get(*tree_id)?;
-        if !current.value().is_element() {
-            current = current.parent()?;
-        }
+        let mut current = *self.element(node)?;
         let mut parts = Vec::new();
         while current.id() != self.html.root_element().id() {
             let parent = current.parent()?;
@@ -370,6 +393,17 @@ impl Rendering for SeiteMitStilen<'_> {
         self.cascade
             .backdrop_luminances(node)
             .map(|luminance| Backdrop { luminance })
+    }
+
+    /// Die „nur für Screenreader"-Muster (`.sr-only`): kein sichtbarer Text,
+    /// also kein Kontrast zu messen (WCAG 1.4.3). Fehlt ein Blatt, bleibt es
+    /// ungemessen.
+    fn visually_hidden<'n>(&'n self, node: Self::N<'n>) -> Option<bool> {
+        use a11y_dom::Node;
+        if self.unvollstaendig || node.kind() != NodeKind::Element {
+            return None;
+        }
+        Some(self.cascade.visually_hidden(node))
     }
 
     fn is_rendered<'n>(&'n self, node: Self::N<'n>) -> bool {

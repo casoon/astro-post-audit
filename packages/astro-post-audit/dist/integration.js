@@ -203,6 +203,7 @@ export default function postAudit(options = {}, deps = defaultDeps) {
     let siteUrl;
     let rootDir;
     let astroTrailingSlash;
+    let astroRedirects = {};
     let astroBase;
     let astroOutput;
     let astroClientDir;
@@ -218,6 +219,13 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                 }
                 // Bridge Astro's base: pages live under it in public URLs, at the root of dist/
                 astroBase = config.base;
+                const prefix = astroBase?.replace(/\/+$/, "") ?? "";
+                astroRedirects = Object.fromEntries(Object.entries(config.redirects ?? {})
+                    .filter(([route]) => !route.includes("["))
+                    .map(([route, redirect]) => {
+                    const dest = typeof redirect === "string" ? redirect : redirect.destination;
+                    return [prefix + route, dest.startsWith("/") && !dest.startsWith("//") ? prefix + dest : dest];
+                }));
                 // buildOutput (Astro v7+) is resolved after adapter overrides; fall back
                 // to config.output for Astro v5/v6 where buildOutput is not provided.
                 astroOutput = buildOutput ?? config.output;
@@ -303,8 +311,9 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                     ...resolvedRules,
                 };
                 const basePath = astroBase?.replace(/\/+$/, "");
-                if (site || basePath) {
+                if (site || basePath || Object.keys(astroRedirects).length) {
                     stdinConfig.site = {
+                        ...(Object.keys(astroRedirects).length ? { redirects: astroRedirects } : {}),
                         ...(site ? { base_url: site } : {}),
                         ...(basePath ? { base_path: basePath } : {}),
                     };

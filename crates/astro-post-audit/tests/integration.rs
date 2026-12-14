@@ -5662,6 +5662,21 @@ fn a11y_findings_identify_exact_elements_in_every_report_format() {
 }
 
 #[test]
+fn localized_breadcrumb_without_a_list_marks_the_current_location() {
+    let dir = TempDir::new().unwrap();
+    let page = dir.path().join("index.html");
+    for (label, expect_missing) in [("Brotkrumen", false), ("Hauptnavigation", true)] {
+        fs::write(&page, format!(
+            r#"<html lang="de"><body><nav aria-label="{label}"><a href="/">Startseite</a> / <span>Kontakt</span></nav></body></html>"#
+        )).unwrap();
+        let (json, _) = run_audit_json(dir.path(), r#"{"preset":"standard"}"#);
+        let missing = json["findings"].as_array().unwrap().iter()
+            .any(|f| f["rule_id"] == "navigation/location-missing");
+        assert_eq!(missing, expect_missing, "{label}");
+    }
+}
+
+#[test]
 fn published_a11y_rules_avoid_quiz_search_and_marked_language_false_positives() {
     let dir = TempDir::new().unwrap();
     let german = "Die Daten und die Informationen sind für die Menschen und werden mit den Quellen auf der Seite als Grundlage für die weiteren Untersuchungen bereitgestellt.";
@@ -6929,4 +6944,71 @@ fn json_ld_invalid_dates_and_wrong_order_are_reported() {
         r#"{"@context":"https://schema.org","@type":"WebPage","datePublished":"2026-11-15T10:00:00Z","dateModified":"2026-11-15"}"#
     )
     .is_empty());
+}
+
+#[test]
+fn content_style_language_mismatch_ignores_passages_marked_with_other_lang() {
+    let dir = TempDir::new().unwrap();
+    let english =
+        "This is an English source and it is written for the reader with clear examples. ";
+    // German page; the English passages are marked up correctly.
+    let marked = (0..8)
+        .map(|_| format!("<span lang=\"en\">{english}</span>"))
+        .collect::<String>();
+    let german = "Dies ist ein deutscher Text und er ist für die Leser mit klaren Beispielen. ";
+    let body = format!("{german}{german}{marked}");
+    write_article_page(dir.path(), "marked.html", &body);
+    // Same English text without `lang` still counts.
+    let unmarked = (0..8).map(|_| english).collect::<String>();
+    write_article_page(dir.path(), "unmarked.html", &unmarked);
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"content_style":{"enabled":true}}"#,
+    );
+    let flagged = |file: &str| {
+        json["findings"].as_array().unwrap().iter().any(|f| {
+            f["rule_id"] == "content-style/language-mismatch" && f["location"]["file"] == file
+        })
+    };
+    assert!(!flagged("marked.html"), "{json:?}");
+    assert!(flagged("unmarked.html"), "{json:?}");
+}
+
+#[test]
+fn structured_data_graph_skips_urls_outside_base_and_known_routes() {
+    let dir = TempDir::new().unwrap();
+    let ld = |url: &str| {
+        format!(
+            r#"<script type="application/ld+json">{{"@context":"https://schema.org","@id":"{url}#x","@type":"WebSite","name":"X","url":"{url}"}}</script>"#
+        )
+    };
+    let page = |ld: String| {
+        format!(
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Home</title><link rel="canonical" href="https://example.com/app/">{ld}</head><body><h1>Home</h1></body></html>"#
+        )
+    };
+    // One page per entity URL: the site root (another app on the same domain),
+    // a route the integration declares, and one that is simply missing.
+    let cases = [
+        ("a", "https://example.com/"),
+        ("b", "https://example.com/app/shared/"),
+        ("c", "https://example.com/app/missing/"),
+    ];
+    for (name, url) in cases {
+        fs::create_dir_all(dir.path().join(name)).unwrap();
+        fs::write(dir.path().join(name).join("index.html"), page(ld(url))).unwrap();
+    }
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com","base_path":"/app"},"links":{"known_routes":["/app/shared/**"]},"structured_data_graph":{"enabled":true}}"#,
+    );
+    let missing: Vec<_> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == "structured-data-graph/internal-url-missing")
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(missing[0].contains("/app/missing/"), "{missing:?}");
 }

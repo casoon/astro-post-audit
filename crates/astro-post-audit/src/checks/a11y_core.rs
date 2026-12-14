@@ -210,6 +210,14 @@ fn verorten(
     if f.location.selector.is_none() {
         f.location.selector = f.location.node.as_deref().and_then(|n| seite.selector(n));
     }
+    if f.rule_id == "contrast/text-undetermined" {
+        if f.outcome == Outcome::Untested {
+            f.severity = a11y_report::Severity::Low;
+        }
+        if let Some(hint) = f.location.node.as_deref().and_then(|n| seite.element_hint(n)) {
+            f.message.push_str(&format!(" Element: {hint}."));
+        }
+    }
     if f.help.is_none() {
         f.help = hilfe_zu(&f.rule_id).map(str::to_string);
         if f.rule_id == "navigation/location-missing" {
@@ -345,7 +353,14 @@ fn seite_mit_stilen(page: &PageInfo, index: &SiteIndex, config: &Config) -> Vec<
         let report = a11y_rules::run_full_in(&host, Locale::En);
         a11y_rules::run_stylesheets_in(report, &host, &stile.blaetter, Locale::En).findings
     };
-    let hell = Environment::default();
+    // Gemessen werden die Farben des Autors: ohne `forced-colors` und ohne
+    // `prefers-contrast: more`. Offen gelassen, machte jeder `@media
+    // (forced-colors: active) { color: linktext }` die Farbe unbestimmbar.
+    let hell = Environment {
+        forced_colors: Some(false),
+        contrast_more: Some(false),
+        ..Environment::default()
+    };
     let mut findings = lauf(hell);
     if stile.dunkel {
         let dunkel = lauf(Environment { dark: true, ..hell });

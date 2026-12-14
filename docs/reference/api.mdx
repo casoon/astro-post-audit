@@ -118,6 +118,7 @@ rules: {
     detect_orphan_pages: false,         // Warn about pages with no incoming links
     check_mixed_content: true,          // Warn on http:// in internal links
     max_url_depth: undefined,           // Warn when URL nesting depth exceeds this (e.g. 3)
+    ignore: [],                         // URL globs for anchors and broken assets, e.g. ['/preview/**']
     known_routes: [],                   // Glob patterns for known SSR/dynamic routes (e.g. ['/dashboard/'])
                                          // excluded from links/broken and sitemap/entry-not-in-dist
   },
@@ -241,7 +242,8 @@ rules: {
   // External link checking (network requests)
   external_links: {
     enabled: false,                     // Enable external link checking via HEAD requests
-    timeout_ms: 3000,                   // Timeout per request in milliseconds
+    check_images: false,                // Include img[src] and image candidates in img/source srcset
+    timeout_ms: 3000,                   // Per request. Timeouts/resets retry after 500 ms and 1 s
     max_concurrent: 10,                 // Maximum concurrent requests
     fail_on_broken: false,              // Broken external links are errors (not just warnings)
     allow_domains: [],                  // Only check links to these domains (empty = all)
@@ -387,3 +389,18 @@ rules: {
   },
 }
 ```
+
+
+### Link targets
+
+`rules.links.ignore` matches the original URL or the resolved internal path. A single
+`*` stays within one path segment, while `**` spans segments. For example,
+`['/preview/**', 'https://cdn.example.com/drafts/*']` skips those targets in
+anchor and asset existence checks. Other audits on the referring page still run.
+
+The link checks follow exact, static paths in Astro's `redirects` configuration.
+Both string destinations and objects with a `destination` are supported.
+External destinations require `rules.external_links.enabled` for HTTP verification.
+Set `check_images: true` in that module to include external image sources.
+Anchors and images share domain filters, concurrency limits and one HTTP result
+per distinct target within the current build.

@@ -4,24 +4,24 @@ version = 4
 
 [[package]]
 name = "a11y-dom"
-version = "0.31.8"
+version = "0.31.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e5b5aedc2a45c1baeb97acb86cf4c49ce97631b94a30ac4cd0c858701f9c88e"
+checksum = "a83b7b238463fc25f9f1f241407be1d97641ba9cac539f83a1ecffa80e5564c0"
 
 [[package]]
 name = "a11y-report"
-version = "0.31.8"
+version = "0.31.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b66d5fa385362fb4293f6fd34396f29801d2ae15d8294fb27b1e43c39443cecf"
+checksum = "932359cc306c913c9ff70e5f35e4e6a8d652574ec1de715d5cc09be9efb60a2f"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "a11y-rules"
-version = "0.31.8"
+version = "0.31.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9dfc589ea8537aeefb1db64ef305d34006979057bbe2b1c24b4fa6f7a2a280dc"
+checksum = "b622257702ceb1b408d485b94799a1999022a2183b917433c6d86b36c1c45d04"
 dependencies = [
  "a11y-dom",
  "a11y-report",
@@ -50,9 +50,9 @@ dependencies = [
 
 [[package]]
 name = "accname"
-version = "0.31.8"
+version = "0.31.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bcb34b11e8472f1c4c7574ac7cbda5e08ab6db64bf183709911a70363541090"
+checksum = "c3a503aaa6fdb718391912d57fe4515512d280e4ac17becaa326520485716019"
 dependencies = [
  "a11y-dom",
 ]
@@ -3499,9 +3499,9 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "style-cascade"
-version = "0.4.4"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c621d6ad531dd88885d2003a4b1b1021ea2f310e15b0a86d94e5eab3b4aefca"
+checksum = "b39860885c9e44777ecdb89311669f132eb824119eb362e428a6fc1df3316467"
 dependencies = [
  "a11y-dom",
  "media-query-parse",

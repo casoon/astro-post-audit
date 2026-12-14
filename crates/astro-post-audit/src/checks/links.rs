@@ -22,6 +22,66 @@ pub(crate) fn build_known_routes_set(patterns: &[String]) -> Option<GlobSet> {
     builder.build().ok()
 }
 
+pub(crate) fn ignore_patterns(patterns: &[String]) -> anyhow::Result<GlobSet> {
+    let mut builder = GlobSetBuilder::new();
+    for pattern in patterns {
+        builder.add(
+            globset::GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+                .map_err(|e| anyhow::anyhow!("invalid links.ignore pattern '{pattern}': {e}"))?,
+        );
+    }
+    Ok(builder.build()?)
+}
+
+pub(crate) fn ignored(patterns: &GlobSet, href: &str, route: &str, index: &SiteIndex) -> bool {
+    if patterns.is_empty() {
+        return false;
+    }
+    patterns.is_match(href)
+        || (normalize::is_internal(href, index.base_url.as_deref())
+            && normalize::resolve_href(href, route, index.base_url.as_deref())
+                .is_some_and(|path| patterns.is_match(path)))
+}
+
+/// Follow exact Astro config routes. Existing content has priority over config redirects.
+pub(crate) fn configured_target<'a>(
+    href: &'a str,
+    route: &str,
+    index: &SiteIndex,
+    config: &'a Config,
+) -> Result<&'a str, ()> {
+    let mut target = href;
+    let redirects = &config.site.redirects;
+    let mut seen = HashSet::new();
+    while !redirects.is_empty() && normalize::is_internal(target, index.base_url.as_deref()) {
+        let Some(path) = normalize::resolve_href(target, route, index.base_url.as_deref()) else {
+            break;
+        };
+        let Some(dest) = redirects
+            .get(&path)
+            .or_else(|| redirects.get(path.trim_end_matches('/')))
+            .or_else(|| redirects.get(&format!("{path}/")))
+        else {
+            break;
+        };
+        let normalized = normalize::normalize_path(&path, &config.url_normalization);
+        if index
+            .route_to_index
+            .get(&normalized)
+            .is_some_and(|&i| index.pages[i].meta_refresh_target.is_none())
+        {
+            break;
+        }
+        if !seen.insert(path) {
+            return Err(());
+        }
+        target = dest;
+    }
+    Ok(target)
+}
+
 /// Decode percent-encoded fragment (e.g. `n%C3%A4chste` -> `nächste`).
 fn decode_fragment(fragment: &str) -> String {
     percent_decode_str(fragment)
@@ -74,6 +134,7 @@ fn check_url_depth(index: &SiteIndex, max_depth: usize) -> Vec<Finding> {
 }
 
 fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
+    let ignore = ignore_patterns(&config.links.ignore).expect("validated links.ignore");
     let known_routes = build_known_routes_set(&config.links.known_routes);
 
     index
@@ -90,7 +151,18 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             };
 
             for href in &page.anchor_hrefs {
-                let href = href.as_str();
+                let original = href.as_str();
+                if ignored(&ignore, original, &page.route, index) { continue; }
+                let href = match configured_target(original, &page.route, index, config) {
+                    Ok(target) => target,
+                    Err(()) => {
+                        findings.push(Finding::fail("links/broken", format!("Redirect loop for '{original}'"))
+                            .with_severity(if config.links.fail_on_broken { Severity::High } else { Severity::Medium })
+                            .at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{original}']"))));
+                        continue;
+                    }
+                };
+                if href != original && ignored(&ignore, href, &page.route, index) { continue; }
 
                 if config.links.check_empty_fragments {
                     let trimmed = href.trim();
@@ -103,7 +175,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                                 href
                             ))
 .with_severity(Severity::Medium)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
+.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
 .with_help("This link does not navigate. If it triggers behaviour, use `<button type=\"button\">`; if it should jump to a target, give the fragment an id."));
                         continue;
                     }
@@ -135,7 +207,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                                 fragment
                             ))
 .with_severity(Severity::Medium)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
+.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
 .with_help("Add an element with the matching id, or fix the fragment"));
                     }
                     continue;
@@ -148,7 +220,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                             href
                         ))
 .with_severity(Severity::High)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
+.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
 .with_help("Remove query parameters from internal links to avoid duplicate content signals"));
                 }
 
@@ -156,7 +228,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 if config.links.check_mixed_content && href.starts_with("http://") {
                     findings.push(Finding::fail("links/mixed-content", format!("Internal link uses HTTP instead of HTTPS: '{}'", href))
 .with_severity(Severity::Medium)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
+.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
 .with_help("Use HTTPS for all internal links"));
                 }
 
@@ -190,7 +262,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                                 )
                                 .with_severity(schwere)
                                 .at(Location::file(page.rel_path.clone())
-                                    .with_selector(format!("a[href='{}']", href)))
+                                    .with_selector(format!("a[href='{}']", original)))
                                 .with_help("Verify the route in `src/pages/` or your Content Collection slug. If the target was renamed, update the href."),
                             );
                         }
@@ -198,7 +270,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 
                     // Check fragment on cross-page links
                     if config.links.check_fragments && !is_known_route {
-                        if let Some(fragment) = href.split('#').nth(1) {
+                        if let Some((_, fragment)) = href.split_once('#').or_else(|| original.split_once('#')) {
                             if !fragment.is_empty() {
                                 // Find the target page and check for the ID
                                 if let Some(&target_idx) = index.route_to_index.get(&normalized) {
@@ -217,7 +289,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                                                 fragment, normalized
                                             ))
 .with_severity(Severity::Medium)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", href)))
+.at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
 .with_help("Fix the fragment or add the target id"));
                                     }
                                 }
@@ -283,4 +355,28 @@ fn check_orphan_pages(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             .with_help("Add internal links to this page or remove it if unneeded")
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_redirects_and_ignored_targets_in_a_subdirectory() {
+        let config = Config::from_json(r#"{
+            "site":{"base_path":"/site","redirects":{"/site/old":"/site/next","/site/next":"/site/new","/site/bad":"/site/missing","/site/new":"/site/unused"}},
+            "links":{"ignore":["/site/preview/**"]}
+        }"#).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("index.html"),
+            r#"<a href="old">ok</a><a href="bad">broken</a><a href="preview/sub/item">ignored</a>"#,
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("new.html"), "<h1>Final page</h1>").unwrap();
+        let index = SiteIndex::build(dir.path(), &config, &[], &[]).unwrap();
+        let findings = check_all(&index, &config);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].message.contains("/site/missing"));
+    }
 }

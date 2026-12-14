@@ -239,3 +239,44 @@ fn aaa_contrast_runs_only_when_named_in_severity() {
         1
     );
 }
+
+#[test]
+fn screen_reader_only_text_is_not_measured() {
+    // `.sr-only` (1 px, overflow hidden, clip-path) has no visible contrast;
+    // its colour is unresolvable, which would otherwise be undetermined.
+    let json = run(AN);
+    let f = contrast(&json, "sr-only.html");
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn color_mix_with_calc_percentage_is_resolved() {
+    let json = run(AN);
+    let f = contrast(&json, "color-mix-calc.html");
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn svg_text_is_measured_by_fill() {
+    // `color` is dark (inherited), `fill` is white on a dark ground.
+    let json = run(AN);
+    let f = contrast(&json, "svg-text.html");
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn unmeasurable_contrast_identifies_the_visible_element_as_info() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), r#"
+        <style>.theme {color:color-mix(in hsl, red, blue)}
+        .clip {position:absolute;clip:rect(0,0,0,0);overflow:hidden;width:1px;height:1px}</style>
+        <p class="clip theme">Hidden label</p><p class="theme">Visible label</p>
+    "#).unwrap();
+    let json = run_audit_json(dir.path(), "{}").0;
+    let findings = contrast(&json, "index.html");
+    assert_eq!(ids(&findings), ["contrast/text-undetermined"]);
+    assert_eq!(findings[0]["severity"], "low");
+    let message = findings[0]["message"].as_str().unwrap();
+    assert!(message.contains("p.theme") && message.contains("Visible label"), "{message}");
+    assert!(!message.contains("reported once"), "{message}");
+}
