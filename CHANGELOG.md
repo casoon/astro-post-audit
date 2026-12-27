@@ -33,6 +33,10 @@ reconstructed from the git history and the README release notes.
 - **URLs:** percent-encoded paths match files with non-ASCII names or spaces, in links, canonicals, sitemap entries, `hreflang`, images and `og:image`.
 - **URLs:** with `trailingSlash: 'ignore'`, a page is found with and without the trailing slash; `/about.html` finds `about.html`. Canonicals on `404.astro` and sites with `build.format: 'file'` no longer report `canonical/target-missing`. In return `links/redirect-target` also finds links to a redirect page written without its slash.
 
+### Security
+
+- **Dependencies:** `serde_json`, `url`, `p521` and `curve25519-dalek` 5 are updated to versions without known advisories.
+
 ## [0.14.2] - 2026-12-11
 
 ### Changed
