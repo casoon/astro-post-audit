@@ -6,6 +6,8 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-27
+
 ### Added
 
 - **Links:** URL globs in `rules.links.ignore` exclude matching targets from link and broken-asset checks.
@@ -22,8 +24,12 @@ reconstructed from the git history and the README release notes.
 
 - **Accessibility:** unmeasurable text contrast is informational. Findings identify the element by tag, classes and a short text excerpt (#179).
 - **Accessibility:** clipped screen-reader text is skipped in contrast checks (#179), and localized breadcrumb labels are recognized without a list (#180).
+- **Accessibility:** `color-mix()` with `calc()` and text with `opacity` are measured, and `forced-colors` or `prefers-contrast` blocks no longer make a colour undetermined.
+- **Content style:** `content-style/language-mismatch` skips text marked with a different `lang`.
 - **Links:** `sms:`, `whatsapp:`, `geo:` and other non-HTTP schemes, in any letter case, are no longer reported as broken internal links.
+- **Motion:** `motion/reduced-motion-ignored` accepts `display: none` under `prefers-reduced-motion: reduce` as switching the animation off.
 - **Redirects:** pages Astro generates for `redirects` are no longer audited as content pages, which reported five errors each. Their target is still checked, also against `goLive.forbiddenDomains`.
+- **Structured data:** `structured-data-graph/internal-url-missing` skips routes outside Astro's `base` and those in `rules.links.known_routes`.
 - **URLs:** percent-encoded paths match files with non-ASCII names or spaces, in links, canonicals, sitemap entries, `hreflang`, images and `og:image`.
 - **URLs:** with `trailingSlash: 'ignore'`, a page is found with and without the trailing slash; `/about.html` finds `about.html`. Canonicals on `404.astro` and sites with `build.format: 'file'` no longer report `canonical/target-missing`. In return `links/redirect-target` also finds links to a redirect page written without its slash.
 
