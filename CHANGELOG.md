@@ -16,6 +16,7 @@ reconstructed from the git history and the README release notes.
 
 - **Dependencies:** `a11y-rules` 0.32 and `style-cascade` 0.5. The contrast check reads `:has()` selectors and SVG `fill` attributes.
 - **External links:** timeouts and connection resets trigger up to two retries with backoff.
+- **Pages:** the project site uses the current shared theme (0.30.4).
 
 ### Fixed
 
