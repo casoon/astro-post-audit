@@ -55,6 +55,13 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         })
         .collect();
 
+    // A redirect page is noindex by design, but must not forward to a forbidden domain.
+    if !forbidden.is_empty() {
+        for page in &index.redirect_pages {
+            check_forbidden_domains(page, forbidden, &mut findings);
+        }
+    }
+
     // Sitemap URL origin check (cross-page, sequential)
     check_sitemap_origins(index, &expected_origin, forbidden, &mut findings);
 

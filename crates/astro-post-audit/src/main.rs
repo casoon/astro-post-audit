@@ -409,7 +409,7 @@ fn run() -> Result<i32> {
 
     // Generate report
     let mut summary = Summary::from_findings(&findings);
-    summary.files_checked = site_index.pages.len();
+    summary.files_checked = site_index.all_pages().count();
     summary.truncated = truncated;
 
     let benchmark_data = if bench {

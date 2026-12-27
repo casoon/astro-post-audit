@@ -987,7 +987,8 @@ export default function postAudit(
             .filter(([route]) => !route.includes("["))
             .map(([route, redirect]) => {
               const dest = typeof redirect === "string" ? redirect : redirect.destination;
-              return [prefix + route, dest.startsWith("/") && !dest.startsWith("//") ? prefix + dest : dest];
+              // Astro prefixes the source with `base`, but emits the destination as written.
+              return [prefix + route, dest];
             }),
         );
         // buildOutput (Astro v7+) is resolved after adapter overrides; fall back

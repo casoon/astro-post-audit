@@ -4414,6 +4414,195 @@ fn redirects_loop() {
     );
 }
 
+/// The page Astro writes for an entry in `redirects` (core/routing/3xx.js).
+fn write_astro_redirect(dir: &Path, rel: &str, target: &str) {
+    let full = dir.join(rel);
+    fs::create_dir_all(full.parent().unwrap()).unwrap();
+    fs::write(
+        &full,
+        format!(
+            "<!doctype html>\n<title>Redirecting to: {target}</title>\n<meta http-equiv=\"refresh\" content=\"0;url={target}\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"https://example.com{target}\">\n<body>\n\t<a href=\"{target}\">Redirecting from <code>/x/</code> to <code>{target}</code></a>\n</body>"
+        ),
+    )
+    .unwrap();
+}
+
+/// `rule_id` and message of the findings on `file`.
+fn findings_on(json: &serde_json::Value, file: &str) -> Vec<String> {
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["location"]["file"] == file)
+        .map(|f| {
+            format!(
+                "{}: {}",
+                f["rule_id"].as_str().unwrap(),
+                f["message"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn astro_redirect_pages_are_not_audited_as_content() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    write_valid_page(dir.path(), "new/index.html", "New", "New", "/new/");
+    write_astro_redirect(dir.path(), "old/index.html", "/new/");
+    write_astro_redirect(dir.path(), "older/index.html", "/new/");
+    write_astro_redirect(dir.path(), "dead/index.html", "/gone/");
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"go_live":{"enabled":true}}"#,
+    );
+    assert!(findings_on(&json, "old/index.html").is_empty(), "{json}");
+    assert!(findings_on(&json, "older/index.html").is_empty(), "{json}");
+    assert!(
+        !findings_on(&json, "new/index.html")
+            .iter()
+            .any(|f| f.starts_with("canonical/cluster")),
+        "{json}"
+    );
+    // The target is still checked.
+    let dead = findings_on(&json, "dead/index.html");
+    assert!(
+        dead.len() == 1 && dead[0].starts_with("links/broken"),
+        "{dead:?}"
+    );
+    assert_eq!(json["summary"]["files_checked"], 5);
+}
+
+#[test]
+fn redirect_page_to_a_forbidden_domain_fails_golive() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::create_dir_all(dir.path().join("old")).unwrap();
+    fs::write(
+        dir.path().join("old/index.html"),
+        r#"<meta http-equiv="refresh" content="0;url=https://staging.example.net/"><body><a href="https://staging.example.net/">Go</a></body>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"go_live":{"enabled":true,"forbidden_domains":["staging.example.net"]}}"#,
+    );
+    let found = findings_on(&json, "old/index.html");
+    assert!(
+        found.len() == 1 && found[0].starts_with("golive/forbidden-domain"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn page_with_content_and_meta_refresh_is_still_audited() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html><head><title>News</title><meta http-equiv="refresh" content="300;url=/"></head><body><h1>News</h1><p>Ticker</p></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(dir.path(), "{}");
+    assert!(
+        findings_on(&json, "index.html")
+            .iter()
+            .any(|f| f.starts_with("document/lang-missing")),
+        "{json}"
+    );
+}
+
+// ==========================================================================
+// URL paths and the pages they address
+// ==========================================================================
+
+#[test]
+fn percent_encoded_urls_find_non_ascii_files() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(
+        dir.path(),
+        "über-uns/index.html",
+        "Über uns",
+        "Über uns",
+        "/%C3%BCber-uns/",
+    );
+    fs::create_dir_all(dir.path().join("bilder")).unwrap();
+    fs::write(dir.path().join("bilder/große datei.png"), b"x").unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Start</title><link rel="canonical" href="https://example.com/"><meta property="og:image" content="https://example.com/bilder/gro%C3%9Fe%20datei.png"></head><body><main><h1>Start</h1><a href="/%C3%BCber-uns/">Page 1</a><a href="/über-uns/">Page 2</a><a href="https://example.com/über-uns/">Page 3</a><a href="/%C3%BCber-euch/">Page 4</a><img src="/bilder/gro%C3%9Fe%20datei.png" alt="Schiff"><img src="bilder/gro%C3%9Fe%20datei.png" alt="Schiff"></main></body></html>"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset><url><loc>https://example.com/</loc></url><url><loc>https://example.com/%C3%BCber-uns/</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"assets":{"check_broken_assets":true},"opengraph":{"check_image_exists":true},"links":{"detect_orphan_pages":true}}"#,
+    );
+    let hits: Vec<String> = ["index.html", "über-uns/index.html", "sitemap.xml"]
+        .iter()
+        .flat_map(|file| findings_on(&json, file))
+        .filter(|f| {
+            [
+                "links/",
+                "canonical/",
+                "sitemap/",
+                "assets/broken",
+                "opengraph/image-broken",
+            ]
+            .iter()
+            .any(|p| f.starts_with(p))
+        })
+        .collect();
+    assert!(
+        hits.len() == 1 && hits[0].contains("%C3%BCber-euch"),
+        "only the missing page is broken: {hits:?}"
+    );
+}
+
+#[test]
+fn trailing_slash_ignore_accepts_both_forms_of_a_page() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "about/index.html", "About", "About", "/about");
+    write_valid_page(dir.path(), "neu.html", "Neu", "Neu", "/neu.html");
+    write_valid_page(dir.path(), "404.html", "Lost", "Lost", "/404/");
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Home</title><link rel="canonical" href="https://example.com/"></head><body><main><h1>Home</h1><a href="/about">Page 1</a><a href="/neu.html">Page 2</a><a href="/404/">Page 3</a><a href="/about.html">Page 4</a><a href="/gone">Page 5</a></main></body></html>"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset><url><loc>https://example.com/</loc></url><url><loc>https://example.com/about</loc></url><url><loc>https://example.com/neu</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"url_normalization":{"trailing_slash":"ignore"},"canonical":{"self_reference":true},"links":{"detect_orphan_pages":true},"sitemap":{"canonical_must_be_in_sitemap":false,"forbid_noncanonical_in_sitemap":false}}"#,
+    );
+    let hits: Vec<String> = [
+        "index.html",
+        "about/index.html",
+        "neu.html",
+        "404.html",
+        "sitemap.xml",
+    ]
+    .iter()
+    .flat_map(|file| findings_on(&json, file))
+    .filter(|f| {
+        ["links/", "canonical/", "sitemap/"]
+            .iter()
+            .any(|p| f.starts_with(p))
+    })
+    .collect();
+    // `/about.html` is not `about/index.html`.
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    assert!(hits.iter().any(|f| f.contains("'/about.html'")), "{hits:?}");
+    assert!(hits.iter().any(|f| f.contains("'/gone'")), "{hits:?}");
+}
+
 // ==========================================================================
 // JS bloat (#37)
 // ==========================================================================

@@ -346,6 +346,9 @@ fn resolve_local_og_image(img_url: &str, page_rel: &str, index: &SiteIndex) -> O
         index.dist_path_for(clean)
     } else {
         let page_dir = Path::new(page_rel).parent().unwrap_or(Path::new(""));
-        Some(dist.join(page_dir).join(clean))
+        Some(
+            dist.join(page_dir)
+                .join(&*crate::normalize::decode_path(clean)),
+        )
     }
 }

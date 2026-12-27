@@ -68,14 +68,13 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 
         if !hreflangs.is_empty() {
             if let (Some(canonical), Some(base)) = (&page.canonical, index.base_url.as_deref()) {
-                let canonical_norm = normalize::normalize_path(
+                let canonical_norm = index.route_for(
                     &normalize::resolve_href(canonical, &page.route, Some(base))
                         .unwrap_or_else(|| canonical.clone()),
-                    &config.url_normalization,
                 );
                 let has_canonical_in_hreflang = hreflangs.iter().any(|(_, href)| {
                     normalize::resolve_href(href, &page.route, Some(base))
-                        .map(|r| normalize::normalize_path(&r, &config.url_normalization))
+                        .map(|r| index.route_for(&r))
                         .is_some_and(|r| r == canonical_norm)
                 });
                 if !has_canonical_in_hreflang {

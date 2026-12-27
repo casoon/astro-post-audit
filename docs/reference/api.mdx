@@ -400,6 +400,7 @@ anchor and asset existence checks. Other audits on the referring page still run.
 
 The link checks follow exact, static paths in Astro's `redirects` configuration.
 Both string destinations and objects with a `destination` are supported.
+The redirect pages Astro writes for them are checked for their target only, not as content pages.
 External destinations require `rules.external_links.enabled` for HTTP verification.
 Set `check_images: true` in that module to include external image sources.
 Anchors and images share domain filters, concurrency limits and one HTTP result

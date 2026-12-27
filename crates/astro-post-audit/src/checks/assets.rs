@@ -139,7 +139,12 @@ fn check_asset_exists(
     } else {
         // Relative to page directory
         let page_dir = Path::new(page_file).parent().unwrap_or(Path::new(""));
-        Some(index.dist_path.join(page_dir).join(clean))
+        Some(
+            index
+                .dist_path
+                .join(page_dir)
+                .join(&*crate::normalize::decode_path(clean)),
+        )
     };
 
     if !asset_path.is_some_and(|path| path.exists()) {

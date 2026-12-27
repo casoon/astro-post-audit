@@ -5,7 +5,7 @@ use scraper::Selector;
 use url::Url;
 use web_checks::hreflang::{self as wc, Alternate};
 
-use crate::config::{Config, UrlNormalizationConfig};
+use crate::config::Config;
 use crate::discovery::SiteIndex;
 use crate::normalize;
 use crate::report::{Finding, Location, Severity};
@@ -22,12 +22,11 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     }
 
     let mut findings = Vec::new();
-    let norm_cfg = &config.url_normalization;
     let route_by_abs_url: HashMap<String, String> = index
         .pages
         .iter()
         .filter_map(|p| {
-            let url = absolute(p.absolute_url.as_deref()?, "", norm_cfg)?;
+            let url = absolute(p.absolute_url.as_deref()?, "", index)?;
             Some((url, p.route.clone()))
         })
         .collect();
@@ -54,7 +53,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         let page_url = page
             .absolute_url
             .as_deref()
-            .and_then(|u| absolute(u, "", norm_cfg));
+            .and_then(|u| absolute(u, "", index));
         // Resolved like the browser does; without a site URL they stay as written.
         let alternates: Vec<Alternate> = entries
             .iter()
@@ -62,7 +61,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 hreflang: lang.clone(),
                 href: page_url
                     .as_deref()
-                    .and_then(|base| absolute(base, href, norm_cfg))
+                    .and_then(|base| absolute(base, href, index))
                     .unwrap_or_else(|| href.clone()),
             })
             .collect();
@@ -124,9 +123,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 if let Some(resolved) =
                     normalize::resolve_href(href, &page.route, index.base_url.as_deref())
                 {
-                    let normalized =
-                        normalize::normalize_path(&resolved, &config.url_normalization);
-                    if !index.route_exists(&normalized) {
+                    if !index.route_exists(&index.route_for(&resolved)) {
                         findings.push(Finding::fail("hreflang/target-missing", format!(
                                 "Hreflang target '{}' (lang='{}') does not exist in the build",
                                 href, lang
@@ -151,7 +148,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             let Some(source_url) = source
                 .absolute_url
                 .as_deref()
-                .and_then(|u| absolute(u, "", norm_cfg))
+                .and_then(|u| absolute(u, "", index))
             else {
                 continue;
             };
@@ -193,9 +190,9 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 /// `href` resolved against `base` (an absolute URL), with the path normalized
 /// per `url_normalization`. The query stays — some sites tell their language
 /// versions apart only by it (`?lang=de`); the fragment goes.
-fn absolute(base: &str, href: &str, norm: &UrlNormalizationConfig) -> Option<String> {
+fn absolute(base: &str, href: &str, index: &SiteIndex) -> Option<String> {
     let mut url = Url::parse(base).ok()?.join(href).ok()?;
-    url.set_path(&normalize::normalize_path(url.path(), norm));
+    url.set_path(&index.route_for(url.path()));
     url.set_fragment(None);
     Some(url.to_string())
 }

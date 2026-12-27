@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+
+use percent_encoding::percent_decode_str;
 use url::Url;
 
 use crate::config::{IndexHtml, TrailingSlash, UrlNormalizationConfig};
@@ -101,8 +104,34 @@ pub fn strip_fragment_and_query(href: &str) -> &str {
     s.split('?').next().unwrap_or(s)
 }
 
+/// Percent-decode a URL path (`/%C3%BCber/` -> `/über/`); file names in dist are not
+/// encoded. A path that is not valid UTF-8 afterwards stays as written.
+pub fn decode_path(path: &str) -> Cow<'_, str> {
+    percent_decode_str(path)
+        .decode_utf8()
+        .unwrap_or(Cow::Borrowed(path))
+}
+
+/// Whether `href` names a scheme other than HTTP(S): `mailto:`, `sms:`, `WhatsApp:`, …
+fn has_other_scheme(href: &str) -> bool {
+    let href = href.trim_start();
+    let Some((scheme, _)) = href.split_once(':') else {
+        return false;
+    };
+    scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && !scheme.eq_ignore_ascii_case("http")
+        && !scheme.eq_ignore_ascii_case("https")
+}
+
 /// Check if a URL/href is internal (relative or same-origin).
 pub fn is_internal(href: &str, base_url: Option<&str>) -> bool {
+    if has_other_scheme(href) {
+        return false;
+    }
+
     // Relative URLs are always internal
     if !href.contains("://") && !href.starts_with("//") {
         return true;
@@ -240,6 +269,25 @@ mod tests {
             "https://example.com/about",
             Some("https://example.com")
         ));
+    }
+
+    #[test]
+    fn other_schemes_are_not_internal() {
+        for href in [
+            "mailto:a@b.de",
+            "MAILTO:a@b.de",
+            "tel:+491234",
+            "sms:+491234",
+            "whatsapp:send?text=hi",
+            "geo:1,2",
+            "javascript:void(0)",
+        ] {
+            assert!(!is_internal(href, Some("https://example.com")), "{href}");
+        }
+        // A colon after the first segment is part of a relative path.
+        for href in ["/a:b", "./a:b", "about?t=1:2", "#a:b"] {
+            assert!(is_internal(href, Some("https://example.com")), "{href}");
+        }
     }
 
     #[test]

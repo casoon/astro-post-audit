@@ -159,7 +159,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             continue;
         }
         if let Some(route) = normalize::resolve_href(entity_url, "/", index.base_url.as_deref()) {
-            let norm = normalize::normalize_path(&route, &config.url_normalization);
+            let norm = index.route_for(&route);
             // Eine Route außerhalb der `base` dieses Builds (die Entität einer
             // anderen App derselben Domain) liegt nicht in diesem dist; und was
             // `links.known_routes` kennt, gilt hier wie bei den Links.

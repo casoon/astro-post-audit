@@ -213,23 +213,20 @@ fn check_llms_links(index: &SiteIndex, path: &std::path::Path, content: &str) ->
 }
 
 fn is_internal_llms_link(href: &str, index: &SiteIndex) -> bool {
-    !href.starts_with('#')
-        && !href.starts_with("mailto:")
-        && !href.starts_with("tel:")
-        && normalize::is_internal(href, index.base_url.as_deref())
+    !href.starts_with('#') && normalize::is_internal(href, index.base_url.as_deref())
 }
 
 fn llms_link_exists(href: &str, index: &SiteIndex) -> bool {
     let Some(route) = normalize::resolve_href(href, "/", index.base_url.as_deref()) else {
         return true;
     };
-    if index.route_to_index.contains_key(&route) {
+    if index.route_exists(&index.route_for(&route)) {
         return true;
     }
 
     index
         .dist_path
-        .join(normalize::strip_fragment_and_query(&route).trim_start_matches('/'))
+        .join(normalize::decode_path(&route).trim_start_matches('/'))
         .exists()
 }
 

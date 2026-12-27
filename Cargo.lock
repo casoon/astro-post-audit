@@ -4,27 +4,36 @@ version = 4
 
 [[package]]
 name = "a11y-dom"
-version = "0.31.9"
+version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a83b7b238463fc25f9f1f241407be1d97641ba9cac539f83a1ecffa80e5564c0"
+checksum = "add1647de39bd503e84ab59944a493ae73c13a03d391ef3a9d40d453cc16c88f"
 
 [[package]]
 name = "a11y-report"
-version = "0.31.9"
+version = "0.31.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "932359cc306c913c9ff70e5f35e4e6a8d652574ec1de715d5cc09be9efb60a2f"
+checksum = "fa689c18902304e5374001b87ec6e86afeb12537dace914deba788b8d73acba3"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "a11y-report"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5c4121d7d6acd6aa162aaa46d286541b1443d32ac1c00fd8ed08263ba7b7436"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "a11y-rules"
-version = "0.31.9"
+version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b622257702ceb1b408d485b94799a1999022a2183b917433c6d86b36c1c45d04"
+checksum = "f8f5834bc7d950abdaf542a87061a845a0dc2450e53ffcde1937228a494f30e9"
 dependencies = [
  "a11y-dom",
- "a11y-report",
+ "a11y-report 0.32.0",
  "style-cascade",
  "stylesheet-parse",
 ]
@@ -50,9 +59,9 @@ dependencies = [
 
 [[package]]
 name = "accname"
-version = "0.31.9"
+version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3a503aaa6fdb718391912d57fe4515512d280e4ac17becaa326520485716019"
+checksum = "a4c1ce18b830d09a33953a7c2487cd8cb5f035eb36d9a44d01ce3a27b261b329"
 dependencies = [
  "a11y-dom",
 ]
@@ -205,7 +214,7 @@ name = "astro-post-audit"
 version = "0.14.2"
 dependencies = [
  "a11y-dom",
- "a11y-report",
+ "a11y-report 0.32.0",
  "a11y-rules",
  "accname",
  "anyhow",
@@ -870,9 +879,9 @@ checksum = "753c2d52fe6774eeb5f41b0d08d6e4b4e93c328c49849a5648abaed823efd234"
 
 [[package]]
 name = "css-tokenize"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f1ad48f06c01b658df3098d4fec3a598a6adc2c72cbe3193a87b4e4303eb6f8"
+checksum = "1ffb23b878126278c399ad4eeaa57954dfa8d36d834c8b1872d4de41d23dcf5b"
 
 [[package]]
 name = "cssparser"
@@ -1539,12 +1548,12 @@ version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9dd31b4e16e8ab51e79c8f4026fd85100cb3e01c4ae530b44105632c8936d82d"
 dependencies = [
- "a11y-report",
+ "a11y-report 0.31.12",
  "csp-parse",
  "encoding_rs",
  "html5-parser",
  "icu_normalizer",
- "media-query-parse",
+ "media-query-parse 0.2.0",
  "relax-ng",
  "schematron-engine",
  "serde",
@@ -2042,6 +2051,15 @@ name = "media-query-parse"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b152f240adcab2252b8cbb87c5f6674ebd41b5940e54f7a002917131b8f69c1b"
+dependencies = [
+ "css-tokenize",
+]
+
+[[package]]
+name = "media-query-parse"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6b604dcf5074be0e488b9634618639d4eb8f9dafb99d7a1e4e36cd3cc1f7f9d"
 dependencies = [
  "css-tokenize",
 ]
@@ -3499,20 +3517,20 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "style-cascade"
-version = "0.4.5"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b39860885c9e44777ecdb89311669f132eb824119eb362e428a6fc1df3316467"
+checksum = "7dbc6df63d54a6d8956172b38e67319f54f9d60ecbf33836a1a6c2c0b5095483"
 dependencies = [
  "a11y-dom",
- "media-query-parse",
+ "media-query-parse 0.3.0",
  "stylesheet-parse",
 ]
 
 [[package]]
 name = "stylesheet-parse"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7156bf0be5016122c6eed75398192c5576458158fd7e6bbaac80bb77e40d265"
+checksum = "ab316672d88f9981ee6dc7dec161e86d99bf463f65599d4880bc74446bf487fb"
 dependencies = [
  "css-tokenize",
 ]

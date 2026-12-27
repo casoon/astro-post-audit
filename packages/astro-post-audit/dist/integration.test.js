@@ -434,6 +434,6 @@ describe("postAudit", () => {
         });
         const hook = integration.hooks["astro:build:done"];
         hook({ dir: new URL("file:///tmp/dist/"), logger: makeLogger().logger });
-        assert.deepEqual(config.site, { base_url: "https://example.com/", base_path: "/site", redirects: { "/site/old": "/site/new", "/site/ext": "https://example.org" } });
+        assert.deepEqual(config.site, { base_url: "https://example.com/", base_path: "/site", redirects: { "/site/old": "/new", "/site/ext": "https://example.org" } });
     });
 });

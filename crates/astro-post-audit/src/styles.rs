@@ -114,7 +114,7 @@ fn refs(html: &Html) -> Vec<Ref> {
 /// sucht es die Kaskade.
 fn umhuellen(rules: Vec<Rule>, media: Option<&str>) -> Stylesheet {
     let Some(bedingung) = media else {
-        return Stylesheet { rules };
+        return Stylesheet::new(rules);
     };
     let (mut oben, innen): (Vec<_>, Vec<_>) = rules
         .into_iter()
@@ -123,7 +123,7 @@ fn umhuellen(rules: Vec<Rule>, media: Option<&str>) -> Stylesheet {
         condition: bedingung.to_string(),
         rules: innen,
     }));
-    Stylesheet { rules: oben }
+    Stylesheet::new(oben)
 }
 
 /// Sinngemäß `Url::join` für die zwei Fälle im Build: relativ zur Seite und
@@ -141,9 +141,9 @@ fn aufloesen(index: &SiteIndex, von_datei: &Path, url: &str) -> Result<PathBuf, 
     let dekodiert = percent_encoding::percent_decode_str(ohne)
         .decode_utf8()
         .map_err(|_| format!("{url}: not valid UTF-8 after percent-decoding"))?;
-    let roh = if dekodiert.starts_with('/') {
+    let roh = if ohne.starts_with('/') {
         index
-            .dist_path_for(&dekodiert)
+            .dist_path_for(ohne)
             .ok_or_else(|| format!("{url}: outside the Astro base, not served by this build"))?
     } else {
         von_datei

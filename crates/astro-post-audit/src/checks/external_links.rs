@@ -24,7 +24,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         .external_links
         .check_images
         .then(|| scraper::Selector::parse("img, source[srcset]").unwrap());
-    for page in &index.pages {
+    for page in index.all_pages() {
         let mut collect = |raw: &str, selector: &str| {
             let Ok(target) = super::links::configured_target(raw, &page.route, index, config)
             else {
@@ -172,10 +172,7 @@ fn retry_transient<T>(
                 if matches!(
                     e.kind(),
                     std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::TimedOut
-                ) =>
-            {
-                ()
-            }
+                ) => {}
             result => return result,
         }
         sleep(Duration::from_millis(delay_ms));

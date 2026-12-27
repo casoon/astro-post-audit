@@ -59,6 +59,7 @@ pub(crate) fn configured_target<'a>(
         let Some(path) = normalize::resolve_href(target, route, index.base_url.as_deref()) else {
             break;
         };
+        let path = normalize::decode_path(&path).into_owned();
         let Some(dest) = redirects
             .get(&path)
             .or_else(|| redirects.get(path.trim_end_matches('/')))
@@ -66,11 +67,9 @@ pub(crate) fn configured_target<'a>(
         else {
             break;
         };
-        let normalized = normalize::normalize_path(&path, &config.url_normalization);
         if index
-            .route_to_index
-            .get(&normalized)
-            .is_some_and(|&i| index.pages[i].meta_refresh_target.is_none())
+            .page_at(&index.route_for(&path))
+            .is_some_and(|page| page.meta_refresh_target.is_none())
         {
             break;
         }
@@ -97,7 +96,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     }
 
     if config.links.detect_orphan_pages {
-        findings.extend(check_orphan_pages(index, config));
+        findings.extend(check_orphan_pages(index));
     }
 
     if let Some(max_depth) = config.links.max_url_depth {
@@ -140,6 +139,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     index
         .pages
         .par_iter()
+        .chain(&index.redirect_pages)
         .flat_map(|page| {
             let mut findings = Vec::new();
 
@@ -186,14 +186,6 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                     continue;
                 }
 
-                // Skip mailto, tel, javascript links
-                if href.starts_with("mailto:")
-                    || href.starts_with("tel:")
-                    || href.starts_with("javascript:")
-                {
-                    continue;
-                }
-
                 // Fragment-only links: check if target ID exists on same page
                 if let Some(fragment) = href.strip_prefix('#') {
                     let decoded = decode_fragment(fragment);
@@ -236,8 +228,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 if let Some(resolved) =
                     normalize::resolve_href(href, &page.route, index.base_url.as_deref())
                 {
-                    let normalized =
-                        normalize::normalize_path(&resolved, &config.url_normalization);
+                    let normalized = index.route_for(&resolved);
                     let is_known_route = known_routes
                         .as_ref()
                         .is_some_and(|set| set.is_match(&normalized));
@@ -273,8 +264,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                         if let Some((_, fragment)) = href.split_once('#').or_else(|| original.split_once('#')) {
                             if !fragment.is_empty() {
                                 // Find the target page and check for the ID
-                                if let Some(&target_idx) = index.route_to_index.get(&normalized) {
-                                    let target_page = &index.pages[target_idx];
+                                if let Some(target_page) = index.page_at(&normalized) {
 
                                     // Try both raw and decoded fragment to handle
                                     // percent-encoded umlauts (e.g. %C3%A4 -> ä)
@@ -304,26 +294,22 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         .collect()
 }
 
-fn check_orphan_pages(index: &SiteIndex, config: &Config) -> Vec<Finding> {
+fn check_orphan_pages(index: &SiteIndex) -> Vec<Finding> {
     // Collect all routes that are linked to from any page (parallel)
     let per_page_routes: Vec<HashSet<String>> = index
         .pages
         .par_iter()
+        .chain(&index.redirect_pages)
         .map(|page| {
             let mut routes = HashSet::new();
 
             for href in &page.anchor_hrefs {
-                if normalize::is_internal(href, index.base_url.as_deref())
-                    && !href.starts_with('#')
-                    && !href.starts_with("mailto:")
-                    && !href.starts_with("tel:")
+                if normalize::is_internal(href, index.base_url.as_deref()) && !href.starts_with('#')
                 {
                     if let Some(resolved) =
                         normalize::resolve_href(href, &page.route, index.base_url.as_deref())
                     {
-                        let normalized =
-                            normalize::normalize_path(&resolved, &config.url_normalization);
-                        routes.insert(normalized);
+                        routes.insert(index.route_for(&resolved));
                     }
                 }
             }

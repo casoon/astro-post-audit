@@ -14,12 +14,17 @@ reconstructed from the git history and the README release notes.
 
 ### Changed
 
+- **Dependencies:** `a11y-rules` 0.32 and `style-cascade` 0.5. The contrast check reads `:has()` selectors and SVG `fill` attributes.
 - **External links:** timeouts and connection resets trigger up to two retries with backoff.
 
 ### Fixed
 
 - **Accessibility:** unmeasurable text contrast is informational. Findings identify the element by tag, classes and a short text excerpt (#179).
 - **Accessibility:** clipped screen-reader text is skipped in contrast checks (#179), and localized breadcrumb labels are recognized without a list (#180).
+- **Links:** `sms:`, `whatsapp:`, `geo:` and other non-HTTP schemes, in any letter case, are no longer reported as broken internal links.
+- **Redirects:** pages Astro generates for `redirects` are no longer audited as content pages, which reported five errors each. Their target is still checked, also against `goLive.forbiddenDomains`.
+- **URLs:** percent-encoded paths match files with non-ASCII names or spaces, in links, canonicals, sitemap entries, `hreflang`, images and `og:image`.
+- **URLs:** with `trailingSlash: 'ignore'`, a page is found with and without the trailing slash; `/about.html` finds `about.html`. Canonicals on `404.astro` and sites with `build.format: 'file'` no longer report `canonical/target-missing`. In return `links/redirect-target` also finds links to a redirect page written without its slash.
 
 ## [0.14.2] - 2026-12-11
 
