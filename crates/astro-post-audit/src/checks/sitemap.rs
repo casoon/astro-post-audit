@@ -92,7 +92,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         let known_routes = build_known_routes_set(&config.links.known_routes);
         for (url_str, file) in &index.sitemap_urls {
             if let Ok(parsed) = Url::parse(url_str) {
-                let route = normalize::normalize_path(parsed.path(), norm);
+                let route = index.route_for(parsed.path());
                 let is_known_route = known_routes
                     .as_ref()
                     .is_some_and(|set| set.is_match(&route));
@@ -119,13 +119,9 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     if config.sitemap.forbid_noncanonical_in_sitemap {
         for (url_str, file) in &index.sitemap_urls {
             if let Ok(parsed) = Url::parse(url_str) {
-                let route = normalize::normalize_path(parsed.path(), norm);
+                let route = index.route_for(parsed.path());
                 // Find the page for this route
-                if let Some(page) = index
-                    .route_to_index
-                    .get(&route)
-                    .and_then(|&idx| index.pages.get(idx))
-                {
+                if let Some(page) = index.page_at(&route) {
                     if let Some(ref canonical) = page.canonical {
                         // Compare normalized forms to avoid false positives
                         let norm_sitemap_url = normalize_url(url_str, norm);

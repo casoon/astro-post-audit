@@ -534,6 +534,11 @@
                             },
                             "type": "array"
                         },
+                        "check_images": {
+                            "default": false,
+                            "description": "Include external img src and img/source srcset candidates when enabled.",
+                            "type": "boolean"
+                        },
                         "enabled": {
                             "default": false,
                             "description": "Enable external link checking.",
@@ -814,6 +819,13 @@
                             "default": true,
                             "description": "Warn on query parameters (`?foo=bar`) in internal links.",
                             "type": "boolean"
+                        },
+                        "ignore": {
+                            "description": "URL globs skipped by link and broken-asset checks. * matches within a path segment.",
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
                         },
                         "known_routes": {
                             "default": [],

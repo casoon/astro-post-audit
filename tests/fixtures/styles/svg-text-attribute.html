@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVG text with fill attribute on a dark panel</title>
+<style>
+body{background:#fff;color:#111}
+figure{background:#fff;margin:0}
+.bg-space{background-color:var(--color-space)}
+.on-dark{--color-space:#080b12;color:#e8eefc}
+</style>
+</head>
+<body>
+<main>
+<h1>Dark panel in a white figure</h1>
+<figure><div class="on-dark bg-space"><svg viewBox="0 0 100 20" role="img" aria-label="Earth"><text x="0" y="10" fill="#e8eefc">Earth</text></svg></div></figure>
+</main>
+</body>
+</html>

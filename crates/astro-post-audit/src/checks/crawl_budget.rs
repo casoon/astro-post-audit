@@ -91,9 +91,11 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 .at(Location::file(page.rel_path.clone()).with_selector("a"))
 .with_help("Link consistently to canonical URL variants only"));
         }
+    }
 
+    for page in index.all_pages() {
         let html = page.parse_html();
-        check_meta_refresh_targets(page, &html, index, config, &mut findings);
+        check_meta_refresh_targets(page, &html, index, &mut findings);
     }
 
     let mut canonical_to_pages: HashMap<String, Vec<String>> = HashMap::new();
@@ -119,7 +121,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     }
 
     if !index.sitemap_urls.is_empty() {
-        for page in &index.pages {
+        for page in index.all_pages() {
             if !page.noindex {
                 continue;
             }
@@ -168,7 +170,6 @@ fn check_meta_refresh_targets(
     page: &crate::discovery::PageInfo,
     html: &scraper::Html,
     index: &SiteIndex,
-    config: &Config,
     findings: &mut Vec<Finding>,
 ) {
     let sel = Selector::parse("meta[http-equiv='refresh'][content]").unwrap();
@@ -191,8 +192,7 @@ fn check_meta_refresh_targets(
         if let Some(resolved) =
             normalize::resolve_href(target, &page.route, index.base_url.as_deref())
         {
-            let normalized = normalize::normalize_path(&resolved, &config.url_normalization);
-            if !index.route_exists(&normalized) {
+            if !index.route_exists(&index.route_for(&resolved)) {
                 findings.push(
                     Finding::review(
                         "crawl-budget/redirect-target-missing",

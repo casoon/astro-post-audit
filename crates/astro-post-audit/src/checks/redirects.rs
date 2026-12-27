@@ -12,7 +12,6 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         return Vec::new();
     }
 
-    let norm = &config.url_normalization;
     let base = index.base_url.as_deref();
 
     // route -> normalized internal redirect target (only internal targets tracked).
@@ -20,7 +19,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     // route -> rel_path of the redirect page (for reporting).
     let mut file_of: HashMap<String, String> = HashMap::new();
 
-    for page in &index.pages {
+    for page in index.all_pages() {
         let Some(target) = &page.meta_refresh_target else {
             continue;
         };
@@ -29,7 +28,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             continue;
         }
         if let Some(resolved) = normalize::resolve_href(target, &page.route, base) {
-            let target_route = normalize::normalize_path(&resolved, norm);
+            let target_route = index.route_for(&resolved);
             if target_route != page.route {
                 redirect_map.insert(page.route.clone(), target_route);
             }
@@ -49,7 +48,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             let Some(resolved) = normalize::resolve_href(href, &page.route, base) else {
                 continue;
             };
-            let route = normalize::normalize_path(&resolved, norm);
+            let route = index.route_for(&resolved);
             if route == page.route || !redirect_routes.contains(&route) {
                 continue;
             }

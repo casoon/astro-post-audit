@@ -119,7 +119,10 @@ fn check_canonical(
         if let Some(ref page_url) = page.absolute_url {
             let normalized_canonical = normalize::normalize_path(href, &config.url_normalization);
             let normalized_page = normalize::normalize_path(page_url, &config.url_normalization);
-            if normalized_canonical != normalized_page {
+            let addresses_page = Url::parse(href).is_ok_and(|url| {
+                url.query().is_none() && index.route_for(url.path()) == page.route
+            }) && normalize::is_internal(href, Some(page_url));
+            if normalized_canonical != normalized_page && !addresses_page {
                 findings.push(
                     Finding::fail(
                         "canonical/not-self",
@@ -139,7 +142,7 @@ fn check_canonical(
 
     // Check canonical target exists in dist
     if let Ok(parsed) = Url::parse(href) {
-        let target_path = normalize::normalize_path(parsed.path(), &config.url_normalization);
+        let target_path = index.route_for(parsed.path());
         if !index.route_exists(&target_path) {
             findings.push(
                 Finding::fail(

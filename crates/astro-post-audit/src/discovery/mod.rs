@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-use crate::config::Config;
+use crate::config::{Config, TrailingSlash, UrlNormalizationConfig};
 use crate::normalize;
 
 /// Metadata for a single HTML page (Send-safe: stores raw HTML, not parsed DOM).
@@ -50,10 +50,13 @@ impl PageInfo {
 /// In-memory index of all HTML pages in the dist directory.
 #[derive(Debug)]
 pub struct SiteIndex {
-    /// All discovered pages
+    /// All content pages. Redirect pages are kept apart, so page checks never see them.
     pub pages: Vec<PageInfo>,
-    /// Map from normalized route -> index into pages vec
-    pub route_to_index: HashMap<String, usize>,
+    /// Pages that only forward to another URL, such as those Astro writes for `redirects`.
+    pub redirect_pages: Vec<PageInfo>,
+    /// Map from normalized route -> index into `all_pages()`
+    route_to_index: HashMap<String, usize>,
+    url_normalization: UrlNormalizationConfig,
     /// Sitemap entries (absolute URL -> sitemap file in dist that lists it).
     /// Child sitemaps of a sitemap index are resolved offline.
     pub sitemap_urls: HashMap<String, String>,
@@ -164,7 +167,7 @@ impl SiteIndex {
         let meta_refresh_sel = Selector::parse("meta[http-equiv='refresh'][content]").ok();
 
         // Read and pre-extract metadata in parallel
-        let pages: Vec<PageInfo> = html_files
+        let (redirect_pages, pages): (Vec<PageInfo>, Vec<PageInfo>) = html_files
             .par_iter()
             .filter_map(|(rel, abs)| {
                 let content = match std::fs::read_to_string(abs) {
@@ -230,17 +233,14 @@ impl SiteIndex {
                     .and_then(|el| el.value().attr("content"))
                     .and_then(parse_meta_refresh_target);
 
-                let route = normalize::file_path_to_route(rel, &norm_config);
-                let route = if base_path.is_empty() {
-                    route
-                } else {
-                    normalize::normalize_path(&format!("{base_path}{route}"), &norm_config)
-                };
+                let is_redirect = meta_refresh_target.is_some() && only_forwards(&html);
+
+                let route = file_route(rel, &base_path, &norm_config);
                 let absolute_url = base_url
                     .as_ref()
                     .and_then(|base| normalize::to_absolute(&route, base));
 
-                Some(PageInfo {
+                let page = PageInfo {
                     rel_path: rel.clone(),
                     route,
                     absolute_url,
@@ -254,13 +254,20 @@ impl SiteIndex {
                     title_text,
                     meta_description,
                     meta_refresh_target,
-                })
+                };
+                Some((is_redirect, page))
             })
-            .collect();
+            .partition_map(|(is_redirect, page)| {
+                if is_redirect {
+                    rayon::iter::Either::Left(page)
+                } else {
+                    rayon::iter::Either::Right(page)
+                }
+            });
 
         // Build route index
         let mut route_to_index = HashMap::new();
-        for (i, page) in pages.iter().enumerate() {
+        for (i, page) in pages.iter().chain(&redirect_pages).enumerate() {
             route_to_index.insert(page.route.clone(), i);
         }
 
@@ -287,7 +294,9 @@ impl SiteIndex {
 
         Ok(Self {
             pages,
+            redirect_pages,
             route_to_index,
+            url_normalization: norm_config,
             sitemap_urls,
             sitemap_lastmods,
             sitemap_file,
@@ -301,16 +310,92 @@ impl SiteIndex {
         })
     }
 
+    /// Content pages followed by redirect pages.
+    pub fn all_pages(&self) -> impl Iterator<Item = &PageInfo> {
+        self.pages.iter().chain(&self.redirect_pages)
+    }
+
+    /// The page at a normalized route, redirect pages included.
+    pub fn page_at(&self, route: &str) -> Option<&PageInfo> {
+        let i = *self.route_to_index.get(route)?;
+        self.pages
+            .get(i)
+            .or_else(|| self.redirect_pages.get(i - self.pages.len()))
+    }
+
     /// Check if a normalized route exists in the site index.
     pub fn route_exists(&self, route: &str) -> bool {
         self.route_to_index.contains_key(route)
     }
 
+    /// The route of the page that a URL path addresses, or the normalized path if there
+    /// is none. Percent-encoding does not matter, `/about.html` finds `about.html`, and
+    /// with `trailing_slash: ignore` neither does the slash.
+    pub fn route_for(&self, url_path: &str) -> String {
+        let norm = &self.url_normalization;
+        let normalized = normalize::normalize_path(url_path, norm);
+        if self.route_exists(&normalized) {
+            return normalized;
+        }
+        let decoded = normalize::decode_path(url_path);
+        let mut route = normalize::normalize_path(&decoded, norm);
+        if self.route_exists(&route) {
+            return route;
+        }
+        if decoded.ends_with(".html") || decoded.ends_with(".htm") {
+            if let Some(rel) = dist_relative(&decoded, &self.base_path) {
+                let file = file_route(rel, &self.base_path, norm);
+                if self.page_at(&file).is_some_and(|p| p.rel_path == rel) {
+                    return file;
+                }
+            }
+        } else if norm.trailing_slash == TrailingSlash::Ignore {
+            if route.ends_with('/') {
+                route.pop();
+            } else {
+                route.push('/');
+            }
+            if self.route_exists(&route) {
+                return route;
+            }
+        }
+        normalized
+    }
+
     /// Map a root-relative public URL path to its file in dist. `None` when the
     /// path lies outside the Astro `base`, so this build does not serve it.
     pub fn dist_path_for(&self, url_path: &str) -> Option<PathBuf> {
-        dist_relative(url_path, &self.base_path).map(|rel| self.dist_path.join(rel))
+        let decoded = normalize::decode_path(url_path);
+        dist_relative(&decoded, &self.base_path).map(|rel| self.dist_path.join(rel))
     }
+}
+
+/// The route of an HTML file in dist, below the Astro `base`.
+fn file_route(rel_path: &str, base_path: &str, norm: &UrlNormalizationConfig) -> String {
+    let route = normalize::file_path_to_route(rel_path, norm);
+    if base_path.is_empty() {
+        route
+    } else {
+        normalize::normalize_path(&format!("{base_path}{route}"), norm)
+    }
+}
+
+/// Whether the body holds nothing but at most one link. Together with a meta refresh
+/// that is a redirect page; one with content of its own is still audited.
+fn only_forwards(html: &Html) -> bool {
+    let body = Selector::parse("body").expect("valid selector");
+    let mut links = 0;
+    html.select(&body)
+        .flat_map(|body| body.children())
+        .all(|node| match node.value() {
+            scraper::Node::Text(text) => text.trim().is_empty(),
+            scraper::Node::Comment(_) => true,
+            scraper::Node::Element(el) => {
+                links += 1;
+                el.name() == "a" && links == 1
+            }
+            _ => false,
+        })
 }
 
 /// `/docs/` or `docs` -> `/docs`; `/` or nothing -> empty.

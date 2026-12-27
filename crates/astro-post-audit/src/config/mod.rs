@@ -154,6 +154,7 @@ pub enum SeverityLevel {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct SiteConfig {
+    pub redirects: HashMap<String, String>,
     pub base_url: Option<String>,
     /// Astro `base` (e.g. `/docs`): pages are served under it, but sit at the root of dist.
     pub base_path: Option<String>,
@@ -222,6 +223,7 @@ pub struct LinksConfig {
     /// and therefore never produce a static file in `dist/`. Matching routes are excluded
     /// from the `links/broken` and `sitemap/entry-not-in-dist` checks.
     pub known_routes: Vec<String>,
+    pub ignore: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -574,6 +576,7 @@ pub fn default_style_rules() -> Vec<StyleRule> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct ExternalLinksConfig {
+    pub check_images: bool,
     pub enabled: bool,
     pub timeout_ms: u64,
     pub max_concurrent: usize,
@@ -959,6 +962,7 @@ impl Default for LinksConfig {
             check_mixed_content: true,
             max_url_depth: None,
             known_routes: Vec::new(),
+            ignore: Vec::new(),
         }
     }
 }
@@ -1115,6 +1119,7 @@ impl Default for ExternalLinksConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            check_images: false,
             timeout_ms: 3000,
             max_concurrent: 10,
             fail_on_broken: false,
@@ -1250,6 +1255,7 @@ impl Config {
                 "html_basics.meta_description_max_length must be greater than 0 when set"
             );
         }
+        crate::checks::links::ignore_patterns(&self.links.ignore)?;
         for pattern in &self.links.known_routes {
             if let Err(e) = Glob::new(pattern) {
                 anyhow::bail!("links.known_routes contains an invalid glob '{pattern}': {e}");

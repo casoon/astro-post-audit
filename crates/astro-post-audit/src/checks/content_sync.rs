@@ -26,8 +26,7 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
 
     // All route path segments that exist in the build, for slug matching.
     let segments: HashSet<String> = index
-        .pages
-        .iter()
+        .all_pages()
         .flat_map(|p| {
             p.route
                 .split('/')

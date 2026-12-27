@@ -18,13 +18,13 @@ path = "src/main.rs"
 [dependencies]
 # Gemeinsames Befundmodell ueber astro-post-audit, auditmysite und LiveAudit.
 # Der Vertrag liegt in barrierlab, nicht hier.
-a11y-report = "0.31"
-a11y-dom = "0.31"
-a11y-rules = "0.31"
-accname = "0.31"
+a11y-report = "0.32"
+a11y-dom = "0.32"
+a11y-rules = "0.32"
+accname = "0.32"
 # Berechnete Stile ohne Browser: die Kaskade fuer die Darstellungs-Regeln (Kontrast).
-style-cascade = "0.4"
-stylesheet-parse = "0.1.1"
+style-cascade = "0.5.1"
+stylesheet-parse = "0.2"
 
 # CLI
 clap = { version = "4", features = ["derive"] }

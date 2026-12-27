@@ -4414,6 +4414,195 @@ fn redirects_loop() {
     );
 }
 
+/// The page Astro writes for an entry in `redirects` (core/routing/3xx.js).
+fn write_astro_redirect(dir: &Path, rel: &str, target: &str) {
+    let full = dir.join(rel);
+    fs::create_dir_all(full.parent().unwrap()).unwrap();
+    fs::write(
+        &full,
+        format!(
+            "<!doctype html>\n<title>Redirecting to: {target}</title>\n<meta http-equiv=\"refresh\" content=\"0;url={target}\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"https://example.com{target}\">\n<body>\n\t<a href=\"{target}\">Redirecting from <code>/x/</code> to <code>{target}</code></a>\n</body>"
+        ),
+    )
+    .unwrap();
+}
+
+/// `rule_id` and message of the findings on `file`.
+fn findings_on(json: &serde_json::Value, file: &str) -> Vec<String> {
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["location"]["file"] == file)
+        .map(|f| {
+            format!(
+                "{}: {}",
+                f["rule_id"].as_str().unwrap(),
+                f["message"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn astro_redirect_pages_are_not_audited_as_content() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    write_valid_page(dir.path(), "new/index.html", "New", "New", "/new/");
+    write_astro_redirect(dir.path(), "old/index.html", "/new/");
+    write_astro_redirect(dir.path(), "older/index.html", "/new/");
+    write_astro_redirect(dir.path(), "dead/index.html", "/gone/");
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"go_live":{"enabled":true}}"#,
+    );
+    assert!(findings_on(&json, "old/index.html").is_empty(), "{json}");
+    assert!(findings_on(&json, "older/index.html").is_empty(), "{json}");
+    assert!(
+        !findings_on(&json, "new/index.html")
+            .iter()
+            .any(|f| f.starts_with("canonical/cluster")),
+        "{json}"
+    );
+    // The target is still checked.
+    let dead = findings_on(&json, "dead/index.html");
+    assert!(
+        dead.len() == 1 && dead[0].starts_with("links/broken"),
+        "{dead:?}"
+    );
+    assert_eq!(json["summary"]["files_checked"], 5);
+}
+
+#[test]
+fn redirect_page_to_a_forbidden_domain_fails_golive() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "index.html", "Home", "Home", "/");
+    fs::create_dir_all(dir.path().join("old")).unwrap();
+    fs::write(
+        dir.path().join("old/index.html"),
+        r#"<meta http-equiv="refresh" content="0;url=https://staging.example.net/"><body><a href="https://staging.example.net/">Go</a></body>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"go_live":{"enabled":true,"forbidden_domains":["staging.example.net"]}}"#,
+    );
+    let found = findings_on(&json, "old/index.html");
+    assert!(
+        found.len() == 1 && found[0].starts_with("golive/forbidden-domain"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn page_with_content_and_meta_refresh_is_still_audited() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html><head><title>News</title><meta http-equiv="refresh" content="300;url=/"></head><body><h1>News</h1><p>Ticker</p></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(dir.path(), "{}");
+    assert!(
+        findings_on(&json, "index.html")
+            .iter()
+            .any(|f| f.starts_with("document/lang-missing")),
+        "{json}"
+    );
+}
+
+// ==========================================================================
+// URL paths and the pages they address
+// ==========================================================================
+
+#[test]
+fn percent_encoded_urls_find_non_ascii_files() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(
+        dir.path(),
+        "über-uns/index.html",
+        "Über uns",
+        "Über uns",
+        "/%C3%BCber-uns/",
+    );
+    fs::create_dir_all(dir.path().join("bilder")).unwrap();
+    fs::write(dir.path().join("bilder/große datei.png"), b"x").unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Start</title><link rel="canonical" href="https://example.com/"><meta property="og:image" content="https://example.com/bilder/gro%C3%9Fe%20datei.png"></head><body><main><h1>Start</h1><a href="/%C3%BCber-uns/">Page 1</a><a href="/über-uns/">Page 2</a><a href="https://example.com/über-uns/">Page 3</a><a href="/%C3%BCber-euch/">Page 4</a><img src="/bilder/gro%C3%9Fe%20datei.png" alt="Schiff"><img src="bilder/gro%C3%9Fe%20datei.png" alt="Schiff"></main></body></html>"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset><url><loc>https://example.com/</loc></url><url><loc>https://example.com/%C3%BCber-uns/</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"assets":{"check_broken_assets":true},"opengraph":{"check_image_exists":true},"links":{"detect_orphan_pages":true}}"#,
+    );
+    let hits: Vec<String> = ["index.html", "über-uns/index.html", "sitemap.xml"]
+        .iter()
+        .flat_map(|file| findings_on(&json, file))
+        .filter(|f| {
+            [
+                "links/",
+                "canonical/",
+                "sitemap/",
+                "assets/broken",
+                "opengraph/image-broken",
+            ]
+            .iter()
+            .any(|p| f.starts_with(p))
+        })
+        .collect();
+    assert!(
+        hits.len() == 1 && hits[0].contains("%C3%BCber-euch"),
+        "only the missing page is broken: {hits:?}"
+    );
+}
+
+#[test]
+fn trailing_slash_ignore_accepts_both_forms_of_a_page() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "about/index.html", "About", "About", "/about");
+    write_valid_page(dir.path(), "neu.html", "Neu", "Neu", "/neu.html");
+    write_valid_page(dir.path(), "404.html", "Lost", "Lost", "/404/");
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Home</title><link rel="canonical" href="https://example.com/"></head><body><main><h1>Home</h1><a href="/about">Page 1</a><a href="/neu.html">Page 2</a><a href="/404/">Page 3</a><a href="/about.html">Page 4</a><a href="/gone">Page 5</a></main></body></html>"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("sitemap.xml"),
+        r#"<?xml version="1.0"?><urlset><url><loc>https://example.com/</loc></url><url><loc>https://example.com/about</loc></url><url><loc>https://example.com/neu</loc></url></urlset>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"url_normalization":{"trailing_slash":"ignore"},"canonical":{"self_reference":true},"links":{"detect_orphan_pages":true},"sitemap":{"canonical_must_be_in_sitemap":false,"forbid_noncanonical_in_sitemap":false}}"#,
+    );
+    let hits: Vec<String> = [
+        "index.html",
+        "about/index.html",
+        "neu.html",
+        "404.html",
+        "sitemap.xml",
+    ]
+    .iter()
+    .flat_map(|file| findings_on(&json, file))
+    .filter(|f| {
+        ["links/", "canonical/", "sitemap/"]
+            .iter()
+            .any(|p| f.starts_with(p))
+    })
+    .collect();
+    // `/about.html` is not `about/index.html`.
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    assert!(hits.iter().any(|f| f.contains("'/about.html'")), "{hits:?}");
+    assert!(hits.iter().any(|f| f.contains("'/gone'")), "{hits:?}");
+}
+
 // ==========================================================================
 // JS bloat (#37)
 // ==========================================================================
@@ -5658,6 +5847,24 @@ fn a11y_findings_identify_exact_elements_in_every_report_format() {
             output.contains(selector),
             "{format} omitted {selector}: {output}"
         );
+    }
+}
+
+#[test]
+fn localized_breadcrumb_without_a_list_marks_the_current_location() {
+    let dir = TempDir::new().unwrap();
+    let page = dir.path().join("index.html");
+    for (label, expect_missing) in [("Brotkrumen", false), ("Hauptnavigation", true)] {
+        fs::write(&page, format!(
+            r#"<html lang="de"><body><nav aria-label="{label}"><a href="/">Startseite</a> / <span>Kontakt</span></nav></body></html>"#
+        )).unwrap();
+        let (json, _) = run_audit_json(dir.path(), r#"{"preset":"standard"}"#);
+        let missing = json["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["rule_id"] == "navigation/location-missing");
+        assert_eq!(missing, expect_missing, "{label}");
     }
 }
 
@@ -6929,4 +7136,71 @@ fn json_ld_invalid_dates_and_wrong_order_are_reported() {
         r#"{"@context":"https://schema.org","@type":"WebPage","datePublished":"2026-11-15T10:00:00Z","dateModified":"2026-11-15"}"#
     )
     .is_empty());
+}
+
+#[test]
+fn content_style_language_mismatch_ignores_passages_marked_with_other_lang() {
+    let dir = TempDir::new().unwrap();
+    let english =
+        "This is an English source and it is written for the reader with clear examples. ";
+    // German page; the English passages are marked up correctly.
+    let marked = (0..8)
+        .map(|_| format!("<span lang=\"en\">{english}</span>"))
+        .collect::<String>();
+    let german = "Dies ist ein deutscher Text und er ist für die Leser mit klaren Beispielen. ";
+    let body = format!("{german}{german}{marked}");
+    write_article_page(dir.path(), "marked.html", &body);
+    // Same English text without `lang` still counts.
+    let unmarked = (0..8).map(|_| english).collect::<String>();
+    write_article_page(dir.path(), "unmarked.html", &unmarked);
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"content_style":{"enabled":true}}"#,
+    );
+    let flagged = |file: &str| {
+        json["findings"].as_array().unwrap().iter().any(|f| {
+            f["rule_id"] == "content-style/language-mismatch" && f["location"]["file"] == file
+        })
+    };
+    assert!(!flagged("marked.html"), "{json:?}");
+    assert!(flagged("unmarked.html"), "{json:?}");
+}
+
+#[test]
+fn structured_data_graph_skips_urls_outside_base_and_known_routes() {
+    let dir = TempDir::new().unwrap();
+    let ld = |url: &str| {
+        format!(
+            r#"<script type="application/ld+json">{{"@context":"https://schema.org","@id":"{url}#x","@type":"WebSite","name":"X","url":"{url}"}}</script>"#
+        )
+    };
+    let page = |ld: String| {
+        format!(
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Home</title><link rel="canonical" href="https://example.com/app/">{ld}</head><body><h1>Home</h1></body></html>"#
+        )
+    };
+    // One page per entity URL: the site root (another app on the same domain),
+    // a route the integration declares, and one that is simply missing.
+    let cases = [
+        ("a", "https://example.com/"),
+        ("b", "https://example.com/app/shared/"),
+        ("c", "https://example.com/app/missing/"),
+    ];
+    for (name, url) in cases {
+        fs::create_dir_all(dir.path().join(name)).unwrap();
+        fs::write(dir.path().join(name).join("index.html"), page(ld(url))).unwrap();
+    }
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com","base_path":"/app"},"links":{"known_routes":["/app/shared/**"]},"structured_data_graph":{"enabled":true}}"#,
+    );
+    let missing: Vec<_> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == "structured-data-graph/internal-url-missing")
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(missing[0].contains("/app/missing/"), "{missing:?}");
 }
