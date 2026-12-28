@@ -53,67 +53,46 @@ function getDownloadUrl(target) {
   return `https://github.com/${REPO}/releases/download/v${VERSION}/${PACKAGE}-v${VERSION}-${target}${ext}`;
 }
 
-async function download(url, dest) {
-  return new Promise((resolve, reject) => {
-    const follow = (url, redirects = 0) => {
-      if (redirects > 5) {
-        reject(new Error("Too many redirects"));
-        return;
-      }
-
-      https.get(url, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          follow(res.headers.location, redirects + 1);
-          return;
-        }
-
-        if (res.statusCode !== 200) {
-          reject(new Error(`Download failed: HTTP ${res.statusCode} from ${url}`));
-          return;
-        }
-
-        const file = fs.createWriteStream(dest);
-        res.pipe(file);
-        file.on("finish", () => {
-          file.close(resolve);
-        });
-      }).on("error", reject);
-    };
-
-    follow(url);
-  });
-}
+/** Give up when the server sends nothing for this long. */
+const IDLE_TIMEOUT_MS = 30_000;
 
 /**
- * Download a URL and return the contents as a Buffer.
+ * Download a URL, following redirects, and return the contents as a Buffer.
+ * Rejects on a stalled or cut-off transfer; `get` is replaced in tests.
  */
-async function downloadToBuffer(url) {
-  return new Promise((resolve, reject) => {
-    const follow = (url, redirects = 0) => {
-      if (redirects > 5) {
-        reject(new Error("Too many redirects"));
-        return;
+async function download(url, { get = https.get, timeoutMs = IDLE_TIMEOUT_MS } = {}) {
+  for (let redirects = 0; redirects <= 5; redirects++) {
+    let timedOut = false;
+    try {
+      const res = await new Promise((resolve, reject) => {
+        const req = get(url, { timeout: timeoutMs }, resolve);
+        req.on("timeout", () => {
+          timedOut = true;
+          req.destroy(new Error("timeout"));
+        });
+        req.on("error", reject);
+      });
+
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        url = new URL(res.headers.location, url).href;
+        continue;
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        throw new Error(`Download failed: HTTP ${res.statusCode} from ${url}`);
       }
 
-      https.get(url, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          follow(res.headers.location, redirects + 1);
-          return;
-        }
-
-        if (res.statusCode !== 200) {
-          reject(new Error(`Download failed: HTTP ${res.statusCode} from ${url}`));
-          return;
-        }
-
-        const chunks = [];
-        res.on("data", (chunk) => chunks.push(chunk));
-        res.on("end", () => resolve(Buffer.concat(chunks)));
-      }).on("error", reject);
-    };
-
-    follow(url);
-  });
+      const chunks = [];
+      for await (const chunk of res) chunks.push(chunk);
+      return Buffer.concat(chunks);
+    } catch (err) {
+      if (timedOut) throw new Error(`No data for ${timeoutMs / 1000} s from ${url}`);
+      if (err.code === "ECONNRESET") throw new Error(`Connection lost while downloading ${url}`);
+      throw err;
+    }
+  }
+  throw new Error("Too many redirects");
 }
 
 /**
@@ -180,12 +159,12 @@ async function main() {
   console.log(`  URL: ${url}`);
 
   try {
-    await download(url, archivePath);
+    fs.writeFileSync(archivePath, await download(url));
 
     // Every supported release contains a checksum. Missing or invalid
     // checksum data is fatal because this archive becomes an executable.
     const checksumUrl = `${url}.sha256`;
-    const checksumData = await downloadToBuffer(checksumUrl);
+    const checksumData = await download(checksumUrl);
     verifySha256(archivePath, checksumData, archiveFilename);
 
     // Extract
@@ -236,4 +215,6 @@ async function main() {
   }
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { download };

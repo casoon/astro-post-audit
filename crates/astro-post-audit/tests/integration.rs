@@ -5572,14 +5572,23 @@ fn fonts_only_require_preload_for_self_hosted_fonts() {
 #[test]
 fn view_transitions_duplicate_name() {
     let dir = TempDir::new().unwrap();
-    let html = r#"<!DOCTYPE html><html lang="en"><head><title>VT Test</title></head><body><h1 transition:name="hero">Title 1</h1><h2 transition:name="hero">Title 2</h2></body></html>"#;
+    let html = r#"<!DOCTYPE html><html lang="en"><head><title>VT Test</title></head><body><h1 data-astro-transition-scope="astro-a-1">Title 1</h1><h2 data-astro-transition-scope="astro-b-2">Title 2</h2><p data-astro-transition-scope="astro-c-3">Text</p></body></html>"#;
+    // As Astro writes it: the name is in a style rule, not on the element.
+    let html = html.replace(
+        "</head>",
+        r#"<style>[data-astro-transition-scope="astro-a-1"] { view-transition-name: hero; }@layer astro { ::view-transition-old(hero) { animation: none } }</style><style>[data-astro-transition-scope="astro-b-2"] { view-transition-name: hero; }</style><style>[data-astro-transition-scope="astro-c-3"] { view-transition-name: astro-c-3; }</style></head>"#,
+    );
     fs::write(dir.path().join("index.html"), html).unwrap();
 
     let (json, _) = run_audit_json(dir.path(), r#"{"view_transitions":{"enabled":true}}"#);
-    let findings = json["findings"].as_array().unwrap();
-    assert!(findings
+    let duplicates: Vec<&str> = json["findings"]
+        .as_array()
+        .unwrap()
         .iter()
-        .any(|f| f["rule_id"] == "view-transitions/duplicate-name"));
+        .filter(|f| f["rule_id"] == "view-transitions/duplicate-name")
+        .map(|f| f["location"]["selector"].as_str().unwrap())
+        .collect();
+    assert_eq!(duplicates, ["[data-astro-transition-scope='astro-b-2']"]);
 }
 
 #[test]
@@ -7203,4 +7212,208 @@ fn structured_data_graph_skips_urls_outside_base_and_known_routes() {
         .collect();
     assert_eq!(missing.len(), 1, "{missing:?}");
     assert!(missing[0].contains("/app/missing/"), "{missing:?}");
+}
+
+// ---- Review findings after 0.15.0 ----
+
+fn messages(json: &serde_json::Value, rule_id: &str) -> Vec<String> {
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == rule_id)
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn json_path(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
+}
+
+/// One baseline entry covers one finding, also where the rule gives no exact place.
+#[test]
+fn baseline_reports_a_second_problem_of_the_same_rule_in_a_file() {
+    let dir = TempDir::new().unwrap();
+    let baseline = json_path(&dir.path().join("baseline.json"));
+    let write = |body: &str| {
+        fs::write(
+            dir.path().join("index.html"),
+            format!(
+                r#"<!DOCTYPE html><html lang="en"><head><title>T</title></head><body><main><h1>T</h1>{body}</main></body></html>"#
+            ),
+        )
+        .unwrap();
+    };
+    let config = |extra: &str| {
+        format!(r#"{{"assets":{{"check_broken_assets":true}},"baseline":"{baseline}"{extra}}}"#)
+    };
+    let known = r#"<img src="/known.png" alt="A tree" width="1" height="1"><ul><p>x</p></ul>"#;
+    write(known);
+    run_audit_json(dir.path(), &config(r#","write_baseline":true"#));
+    let (json, code) = run_audit_json(dir.path(), &config(""));
+    assert_eq!(json["findings"].as_array().unwrap().len(), 0, "{json}");
+    assert_eq!(code, 0);
+
+    // The new problems come first in the file and move the known ones down.
+    write(&format!(
+        "\n\n<img src=\"/new.png\" alt=\"A house\" width=\"1\" height=\"1\"><dl><b>y</b></dl>{known}"
+    ));
+    let (json, code) = run_audit_json(dir.path(), &config(""));
+    let assets = messages(&json, "assets/broken");
+    assert_eq!(assets.len(), 1, "{assets:?}");
+    assert!(assets[0].contains("/new.png"), "{assets:?}");
+    // HTML findings carry no selector, which used to hide every further one.
+    let html = messages(&json, "html/schema.html5");
+    assert_eq!(html.len(), 1, "{html:?}");
+    assert!(html[0].contains("}b`"), "{html:?}");
+    assert_eq!(code, 1);
+}
+
+/// `groups: 'warn'` and an old rule id in `severity` name the same rule; the entry of the
+/// user goes first in every run.
+#[test]
+fn user_severity_with_an_old_id_beats_the_warn_group() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><title>T</title></head><body><main><h1>T</h1><img src="/x.png" width="1" height="1"></main></body></html>"#,
+    )
+    .unwrap();
+    let severity = |user: &str| {
+        let (json, _) = run_audit_json(
+            dir.path(),
+            &format!(
+                r#"{{"severity":{{{user}}},"group_severity":{{"images/alt-missing":"warning"}},"warn_modules":["a11y_core"]}}"#
+            ),
+        );
+        json["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["rule_id"] == "images/alt-missing")
+            .map(|f| f["severity"].as_str().unwrap().to_string())
+    };
+    assert_eq!(severity("").as_deref(), Some("medium"));
+    assert_eq!(severity(r#""images/*":"error""#).as_deref(), Some("high"));
+    for _ in 0..12 {
+        assert_eq!(severity(r#""a11y/img-alt":"off""#), None);
+        assert_eq!(
+            severity(r#""a11y/img-alt":"off","images/alt-missing":"error""#).as_deref(),
+            Some("high"),
+            "the current id wins over the old one"
+        );
+    }
+}
+
+#[test]
+fn json_report_file_matches_stdout_and_its_folder_is_created() {
+    let dir = TempDir::new().unwrap();
+    let dist = dir.path().join("dist");
+    fs::create_dir(&dist).unwrap();
+    write_valid_page(&dist, "index.html", "Home", "Home", "/");
+    let report = dir.path().join("reports/audit/report.json");
+    let (json, _) = run_audit_json(
+        &dist,
+        &format!(
+            r#"{{"a11y":{{"stylesheets":false}},"extra_reports":[{{"format":"json","path":"{}"}}]}}"#,
+            json_path(&report)
+        ),
+    );
+    let written: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report).unwrap()).unwrap();
+    assert!(!written["rule_runs"].as_array().unwrap().is_empty());
+    assert_eq!(written, json);
+
+    // A path that cannot be written is named.
+    let blocked = json_path(&dist.join("index.html/report.json"));
+    let (_, stderr, code) = run_audit(
+        &dist,
+        &format!(r#"{{"extra_reports":[{{"format":"json","path":"{blocked}"}}]}}"#),
+    );
+    assert_eq!(code, 2);
+    assert!(stderr.contains("index.html"), "{stderr}");
+}
+
+#[test]
+fn page_overview_handles_long_umlaut_paths_and_writes_the_json_report() {
+    let dir = TempDir::new().unwrap();
+    for prefix in ["a", "aa"] {
+        let folder = dir.path().join(format!("{prefix}{}", "ü".repeat(60)));
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("index.html"), "<title>T</title>").unwrap();
+    }
+    let report = dir.path().join("out/overview.json");
+    let (stdout, stderr, code) = run_audit(
+        dir.path(),
+        &format!(
+            r#"{{"page_overview":true,"extra_reports":[{{"format":"json","path":"{}"}}]}}"#,
+            json_path(&report)
+        ),
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("ü/index.html"), "{stdout}");
+    let written: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report).unwrap()).unwrap();
+    assert_eq!(written["stats"]["total_pages"], 2);
+}
+
+#[test]
+fn folders_without_a_page_and_http_links_to_the_own_site_are_checked() {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(
+        dir.path(),
+        "blog/post/index.html",
+        "Post",
+        "Post",
+        "/blog/post/",
+    );
+    write_valid_page(
+        dir.path(),
+        "hidden/index.html",
+        "Hidden",
+        "Hidden",
+        "/hidden/",
+    );
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><title>T</title></head><body><main><h1>T</h1><a href="/blog/">Folder</a><a href="/blog/post/">Post</a><a href="/hidden/">Filtered page</a><a href="http://example.com/gone/">Gone</a><a href="http://example.com/blog/post/">Old</a><a href="http://example.com:8080/x/">Other port</a></main></body></html>"#,
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        r#"{"site":{"base_url":"https://example.com"},"filters":{"exclude":["hidden/**"]}}"#,
+    );
+    let broken = messages(&json, "links/broken");
+    assert_eq!(broken.len(), 2, "{broken:?}");
+    assert!(broken[0].contains("'/blog/'"), "{broken:?}");
+    assert!(broken[1].contains("http://example.com/gone/"), "{broken:?}");
+    assert_eq!(messages(&json, "links/mixed-content").len(), 2);
+}
+
+#[test]
+fn image_dimensions_skip_svg_with_query_and_templates() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        r#"<!DOCTYPE html><html lang="en"><head><title>T</title></head><body><main><h1>T</h1><img src="/logo.svg?v=2" alt="Logo"><template><img src="/later.png" alt="Later"></template><img src="/photo.png?v=2" alt="Photo"></main></body></html>"#,
+    )
+    .unwrap();
+    for (config, rule) in [
+        (
+            r#"{"images":{"check_missing_dimensions":true}}"#,
+            "images/missing-dimensions",
+        ),
+        (
+            r#"{"images":{"check_missing_dimensions":false},"assets":{"check_broken_assets":true,"check_image_dimensions":true}}"#,
+            "assets/img-dimensions",
+        ),
+    ] {
+        let (json, _) = run_audit_json(dir.path(), config);
+        let found = messages(&json, rule);
+        assert!(!found.iter().any(|m| m.contains("later.png")), "{found:?}");
+        assert!(found.iter().any(|m| m.contains("photo.png")), "{found:?}");
+        if rule == "images/missing-dimensions" {
+            assert_eq!(found.len(), 1, "{found:?}");
+        }
+    }
 }

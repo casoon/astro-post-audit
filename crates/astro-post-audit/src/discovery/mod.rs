@@ -362,6 +362,14 @@ impl SiteIndex {
         normalized
     }
 
+    /// Whether a URL path addresses a file in dist, or a folder with an index page. The
+    /// latter matters for pages that `filters` keep out of the index.
+    pub fn serves_file(&self, url_path: &str) -> bool {
+        self.dist_path_for(url_path).is_some_and(|path| {
+            path.is_file() || path.join("index.html").is_file() || path.join("index.htm").is_file()
+        })
+    }
+
     /// Map a root-relative public URL path to its file in dist. `None` when the
     /// path lies outside the Astro `base`, so this build does not serve it.
     pub fn dist_path_for(&self, url_path: &str) -> Option<PathBuf> {

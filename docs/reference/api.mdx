@@ -32,12 +32,12 @@ postAudit(options?: PostAuditOptions): AstroIntegration`}
 | `reports` | `{ json?, markdown?, sarif?, html? }` | – | Report files. See [Output and CI](../../guides/output-and-ci/). |
 | `output` | `string` | – | Legacy alias for `reports.json`. |
 | `outputMarkdown` | `string` | – | Legacy alias for `reports.markdown`. |
-| `baseline` | `string` | – | Baseline file; only new findings are reported. |
+| `baseline` | `string` | – | Baseline file; only new findings are reported. See [Baseline](../../guides/rollout/#baseline). |
 | `writeBaseline` | `boolean` | `false` | Write the current findings as baseline and exit 0. |
 | `hints.sourceFiles` | `boolean` | `false` | Show likely source files next to `dist/` findings. |
 | `groups` | `{ seo?, a11y?, links?, performance?, privacy?, viz_alternatives? }` | – | `true` enables a group, `'warn'` enables it as warnings. `viz_alternatives` checks the display-mode convention (`figure[data-viz]`, `html[data-display]`). |
 | `goLive` | `{ enabled, expectedSite?, forbiddenDomains?, imageHosts? }` | – | Production gate. See [Rolling out](../../guides/rollout/). |
-| `pageOverview` | `boolean` | `false` | Print a page properties table instead of running checks. |
+| `pageOverview` | `boolean` | `false` | Print a page properties table instead of running checks. `reports.json` receives the same data; other reports are skipped. |
 | `benchmark` | `boolean` | `false` | Per-check timing breakdown. |
 | `progress` | `boolean \| 'verbose'` | auto | Progress bar on stderr. |
 | `color` | `'auto' \| 'always' \| 'never'` | `'auto'` | Colour for the text report and progress output. |
@@ -78,7 +78,7 @@ All fields are optional — shown here with their defaults.
 rules: {
   // Site settings
   site: {
-    base_url: undefined,               // Auto-detected from Astro's `site` config
+    base_url: undefined,               // Default: the `site` option, then Astro's `site` config
   },
 
   // File filters
@@ -175,7 +175,7 @@ rules: {
     check_alt_quality: true,            // Warn on filename/placeholder/too-short alt text
     manual_checklist: false,            // List manual/* items to check by hand (counted by severity)
     viz_alternatives: false,            // Display-mode convention rules (viz/*, display/*)
-    contrast: false,                    // Compute styles from dist/ stylesheets: contrast/*, focus/outline-removed, text/* …
+    stylesheets: true,                  // Compute styles from dist/ stylesheets: contrast/*, focus/outline-removed, text/* …
   },
 
   // Asset checks

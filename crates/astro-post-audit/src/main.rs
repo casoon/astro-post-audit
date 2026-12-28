@@ -109,6 +109,23 @@ fn severity_override<'a>(
     })
 }
 
+/// The overrides keyed by current rule ids as well. They come from astro.config.mjs and
+/// can still carry old ids; where both name the same rule, the current id wins.
+fn translated_overrides(
+    config: &config::SeverityConfig,
+) -> std::collections::HashMap<String, config::SeverityLevel> {
+    let mut entries: Vec<_> = config.overrides.iter().collect();
+    entries.sort_by_key(|(id, _)| (rule_ids::uebersetzen(id) == id.as_str(), id.as_str()));
+    entries
+        .into_iter()
+        .flat_map(|(id, level)| {
+            rule_ids::beide_kennungen(id, "severity config")
+                .into_iter()
+                .map(move |id| (id, level.clone()))
+        })
+        .collect()
+}
+
 fn run() -> Result<i32> {
     let cli = Cli::parse();
 
@@ -192,6 +209,9 @@ fn run() -> Result<i32> {
         let ov = overview::collect(&site_index);
         let reporter = Reporter::new(format, color);
         reporter.print_overview(&ov)?;
+        for extra in config.extra_reports.iter().filter(|r| r.format == "json") {
+            report::write_file(&extra.path, &serde_json::to_string_pretty(&ov)?)?;
+        }
         return Ok(0);
     }
 
@@ -202,7 +222,7 @@ fn run() -> Result<i32> {
     let max_errors = config.max_errors.filter(|_| !recording_baseline);
     // Known findings are dropped per check, so they do not use up the error
     // budget of the early stop.
-    let baseline = match &config.baseline {
+    let mut baseline = match &config.baseline {
         Some(path) if !recording_baseline => baseline::Baseline::load(path)?,
         _ => None,
     };
@@ -253,18 +273,12 @@ fn run() -> Result<i32> {
         ("source_analysis", checks::source_analysis::check_all),
     ];
 
-    // Die severity-Overrides kommen aus astro.config.mjs und koennen noch die
-    // alten Kennungen tragen. Einmal uebersetzt statt bei jedem Befund.
-    let severity_overrides: std::collections::HashMap<String, config::SeverityLevel> = config
-        .severity
-        .overrides
-        .iter()
-        .flat_map(|(kennung, stufe)| {
-            rule_ids::beide_kennungen(kennung, "severity config")
-                .into_iter()
-                .map(move |k| (k, stufe.clone()))
-        })
-        .collect();
+    let severity_overrides = translated_overrides(&config.severity);
+    let group_overrides = translated_overrides(&config.group_severity);
+    let override_for = |rule_id: &str| {
+        severity_override(&severity_overrides, rule_id)
+            .or_else(|| severity_override(&group_overrides, rule_id))
+    };
 
     let total_checks = registry.len();
     // The per-check lines go through runemark, like the report on stdout, so
@@ -292,14 +306,14 @@ fn run() -> Result<i32> {
         let t = Instant::now();
         let mut new_findings = check_fn(&site_index, &config);
         let elapsed_ms = t.elapsed().as_millis();
-        if !config.severity.overrides.is_empty() {
+        if !severity_overrides.is_empty() || !group_overrides.is_empty() {
             use config::SeverityLevel;
             new_findings.retain_mut(|f| {
                 // Go-live findings are production gates: not downgradable.
                 if f.rule_id.starts_with("golive/") {
                     return true;
                 }
-                if let Some(override_level) = severity_override(&severity_overrides, &f.rule_id) {
+                if let Some(override_level) = override_for(&f.rule_id) {
                     match override_level {
                         SeverityLevel::Off => return false,
                         SeverityLevel::Error => f.severity = report::Severity::High,
@@ -314,14 +328,14 @@ fn run() -> Result<i32> {
             for f in &mut new_findings {
                 if report::is_error(f)
                     && !f.rule_id.starts_with("golive/")
-                    && severity_override(&severity_overrides, &f.rule_id).is_none()
+                    && override_for(&f.rule_id).is_none()
                 {
                     f.severity = report::Severity::Medium;
                 }
             }
         }
-        if let Some(baseline) = &baseline {
-            new_findings.retain(|f| !baseline.contains(f));
+        if let Some(baseline) = &mut baseline {
+            baseline.suppress(&mut new_findings);
         }
         if bench {
             check_timings.push(report::CheckTiming {
@@ -448,12 +462,12 @@ fn run() -> Result<i32> {
             .parse::<report::Format>()
             .map_err(|e| anyhow::anyhow!("extra_reports: {e}"))?;
         let extra_reporter = Reporter::new(fmt, color).with_run(report::RunInfo {
-            rule_runs: Vec::new(),
+            rule_runs: checks::a11y_core::nicht_gelaufen(&config),
             inputs: site_index.styles.vermerke(),
         });
         let content =
             extra_reporter.render_to_string(&findings, &summary, benchmark_data.as_ref())?;
-        std::fs::write(&extra.path, content)?;
+        report::write_file(&extra.path, &content)?;
     }
 
     // Determine exit code

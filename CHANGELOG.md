@@ -6,6 +6,23 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Baseline:** every entry covers one finding. A new problem of the same rule in the same file is reported; before, one entry without an exact place hid all of them. A hand-written entry without `selector` therefore no longer switches a rule off for the whole file. Details: [Baseline](https://casoon.github.io/astro-post-audit/docs/guides/rollout/#baseline).
+- **Links:** a link to a folder without an index page is broken. If a server-rendered route answers there, list it in `rules.links.known_routes`.
+- **Links:** `http://` links to the own HTTPS site count as internal: their target is checked and `links/mixed-content` reports them.
+
+### Fixed
+
+- **Configuration:** with `groups: { … : 'warn' }`, a `severity` entry under an old rule id applies in every run instead of at random.
+- **Configuration:** `rules.site.base_url` is no longer overwritten by Astro's `site`; the `site` option still goes first.
+- **Content style:** large tables and lists no longer slow the check down; a table with 500 rows took seconds.
+- **Images:** `images/missing-dimensions` skips SVG files with a query string (`logo.svg?v=2`) and images inside `<template>`.
+- **Installation:** a stalled or cut-off download of the binary is reported instead of ending without a message.
+- **Page overview:** `pageOverview` works together with `reports.json`, and long paths with non-ASCII characters no longer crash it.
+- **Reports:** missing folders for reports and the baseline are created, an error names the path, and the JSON file contains `rule_runs` like the output on stdout.
+- **View transitions:** `view-transitions/duplicate-name` reads the names Astro writes to its style rules; it never matched real builds before.
+
 ## [0.15.0] - 2026-12-27
 
 ### Added

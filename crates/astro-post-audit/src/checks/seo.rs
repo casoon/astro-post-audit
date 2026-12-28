@@ -121,7 +121,8 @@ fn check_canonical(
             let normalized_page = normalize::normalize_path(page_url, &config.url_normalization);
             let addresses_page = Url::parse(href).is_ok_and(|url| {
                 url.query().is_none() && index.route_for(url.path()) == page.route
-            }) && normalize::is_internal(href, Some(page_url));
+            }) && Url::parse(href).ok().map(|u| u.origin())
+                == Url::parse(page_url).ok().map(|u| u.origin());
             if normalized_canonical != normalized_page && !addresses_page {
                 findings.push(
                     Finding::fail(

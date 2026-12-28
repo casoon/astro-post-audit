@@ -40,7 +40,7 @@ export interface StyleRule {
 export interface RulesConfig {
   /** Site-level settings. */
   site?: {
-    /** Base URL for canonical/sitemap checks. Also settable via `site` option or Astro's `site` config. */
+    /** Base URL for canonical/sitemap checks. The `site` option goes first; without either, Astro's `site` config applies. */
     base_url?: string;
   };
   /** File filters — glob patterns to include or exclude pages from all checks. */
@@ -898,39 +898,34 @@ function expandGroups(
   userRules: RulesConfig,
 ): RulesConfig {
   let accumulated: Record<string, unknown> = {};
-  const warnOverrides: Record<string, "warning"> = {};
 
   for (const [name, value] of Object.entries(groups) as [
     keyof GroupsConfig,
     GroupValue | undefined,
   ][]) {
     if (!value) continue;
-    const def = GROUP_DEFS[name];
-    accumulated = deepMerge(accumulated, def.rules as Record<string, unknown>);
-    if (value === "warn") {
-      for (const id of def.ruleIds) {
-        warnOverrides[id] = "warning";
-      }
-    }
+    accumulated = deepMerge(accumulated, GROUP_DEFS[name].rules as Record<string, unknown>);
   }
 
-  const merged = deepMerge(
-    accumulated,
-    userRules as Record<string, unknown>,
-  ) as RulesConfig;
+  return deepMerge(accumulated, userRules as Record<string, unknown>) as RulesConfig;
+}
 
-  if (Object.keys(warnOverrides).length > 0) {
-    merged.severity = { ...warnOverrides, ...userRules.severity };
-  }
-
-  return merged;
+/** Rule ids of the groups set to 'warn', as severity overrides. */
+function warnSeverity(groups: GroupsConfig): Record<string, "warning"> {
+  return Object.fromEntries(
+    warnGroups(groups)
+      .flatMap((name) => GROUP_DEFS[name].ruleIds)
+      .map((id) => [id, "warning"]),
+  );
 }
 
 /** Check modules of the groups set to 'warn' (see GROUP_DEFS). */
 function warnModules(groups: GroupsConfig): string[] {
-  return (Object.entries(groups) as [keyof GroupsConfig, GroupValue | undefined][])
-    .filter(([, value]) => value === "warn")
-    .flatMap(([name]) => GROUP_DEFS[name].modules);
+  return warnGroups(groups).flatMap((name) => GROUP_DEFS[name].modules);
+}
+
+function warnGroups(groups: GroupsConfig): (keyof GroupsConfig)[] {
+  return (Object.keys(groups) as (keyof GroupsConfig)[]).filter((name) => groups[name] === "warn");
 }
 
 const STYLE_RULE_TYPES = [
@@ -1035,7 +1030,7 @@ export default function postAudit(
         }
 
         // Warn: `site` missing but canonical/sitemap checks active
-        const effectiveSite = options.site ?? siteUrl;
+        const effectiveSite = options.site ?? resolvedRules.site?.base_url ?? siteUrl;
         if (!effectiveSite) {
           const canonicalActive = resolvedRules.canonical?.require !== false;
           const sitemapActive =
@@ -1114,8 +1109,13 @@ export default function postAudit(
             ...(basePath ? { base_path: basePath } : {}),
           };
         }
-        const groupWarnModules = options.groups ? warnModules(options.groups) : [];
-        if (groupWarnModules.length > 0) stdinConfig.warn_modules = groupWarnModules;
+        if (options.groups) {
+          const modules = warnModules(options.groups);
+          if (modules.length > 0) stdinConfig.warn_modules = modules;
+          // Kept apart from `severity`, so that entries of the user always go first.
+          const severity = warnSeverity(options.groups);
+          if (Object.keys(severity).length > 0) stdinConfig.group_severity = severity;
+        }
         // The binary only caches when it gets a path; it is unused unless html_validation runs.
         if (rootDir && resolvedRules.html_validation?.cache !== false) {
           stdinConfig.html_validation = {
@@ -1220,7 +1220,10 @@ export default function postAudit(
           : options.output
             ? resolve(root, options.output)
             : undefined;
-        if (outputPath) stdinConfig.format = "json";
+        // The overview is a table for the terminal, plus the JSON report if one is set.
+        const overview = options.pageOverview === true;
+        const captured = outputPath !== undefined && !overview;
+        if (captured) stdinConfig.format = "json";
         const outputMarkdownPath = options.reports?.markdown
           ? resolve(root, options.reports.markdown)
           : options.outputMarkdown
@@ -1238,6 +1241,10 @@ export default function postAudit(
         if (outputMarkdownPath) extraReports.push({ format: "markdown", path: outputMarkdownPath });
         if (outputSarifPath) extraReports.push({ format: "sarif", path: outputSarifPath });
         if (outputHtmlPath) extraReports.push({ format: "html", path: outputHtmlPath });
+        if (overview && extraReports.length > 0) {
+          logger.warn("pageOverview writes only the JSON report; the other reports are skipped.");
+          extraReports.length = 0;
+        }
         // The binary writes the JSON report itself: a large report would overflow the
         // capture buffer of execFileSync (ENOBUFS).
         const binaryReports = outputPath
@@ -1258,7 +1265,7 @@ export default function postAudit(
         try {
           deps.execFileSync(binaryPath, args, {
             // With a JSON report, stdout carries the same JSON again; it is not needed.
-            stdio: ["pipe", outputPath ? "ignore" : "inherit", "inherit"],
+            stdio: ["pipe", captured ? "ignore" : "inherit", "inherit"],
             input: stdinInput,
           });
 
@@ -1267,7 +1274,7 @@ export default function postAudit(
             logger.info(`${r.format.charAt(0).toUpperCase() + r.format.slice(1)} report written to ${r.path}`);
           }
 
-          logger.info("All checks passed!");
+          if (!overview) logger.info("All checks passed!");
         } catch (err: unknown) {
           const exitCode =
             err && typeof err === "object" && "status" in err

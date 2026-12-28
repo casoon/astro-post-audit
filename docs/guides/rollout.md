@@ -17,8 +17,10 @@ postAudit({ writeBaseline: true, baseline: '.audit-baseline.json' });
 postAudit({ baseline: '.audit-baseline.json' });
 ```
 
-Commit `.audit-baseline.json`. Delete entries from it to bring findings back. Baselines written
-before 0.7.0 keep working; old rule ids are translated on read.
+Commit `.audit-baseline.json`. Delete entries from it to bring findings back. Every entry stands
+for one finding: a second problem of the same rule in the same file is reported as new. If you fix
+a recorded problem, write the baseline again, otherwise its entry can cover the next one at the
+same place. Baselines written before 0.7.0 keep working; old rule ids are translated on read.
 
 ## Warn first, then gate
 

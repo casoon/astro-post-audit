@@ -1,5 +1,5 @@
 use rayon::prelude::*;
-use scraper::Selector;
+use scraper::{ElementRef, Selector};
 use std::sync::LazyLock;
 
 use crate::config::Config;
@@ -27,14 +27,18 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         .flat_map(|page| {
             let mut findings = Vec::new();
             let html = page.parse_html();
-            let images: Vec<_> = html.select(&IMG_SEL).collect();
+            let images: Vec<_> = html
+                .select(&IMG_SEL)
+                .filter(|el| !in_template(el))
+                .collect();
 
             for (i, el) in images.iter().enumerate() {
                 let attrs = el.value();
                 let src = attrs.attr("src").unwrap_or("(unknown)");
 
                 // Skip SVG inline or data URIs for dimension checks
-                let is_svg = src.starts_with("data:image/svg") || src.ends_with(".svg");
+                let is_svg = src.starts_with("data:image/svg")
+                    || crate::normalize::strip_fragment_and_query(src).ends_with(".svg");
 
                 // Missing width/height → Error (CLS)
                 if img.check_missing_dimensions && !is_svg {
@@ -109,6 +113,13 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             findings
         })
         .collect()
+}
+
+/// `<template>` content is not rendered until a script clones it.
+pub(crate) fn in_template(el: &ElementRef) -> bool {
+    el.ancestors()
+        .filter_map(ElementRef::wrap)
+        .any(|ancestor| ancestor.value().name() == "template")
 }
 
 /// Small native-resolution images do not benefit from extra variants.

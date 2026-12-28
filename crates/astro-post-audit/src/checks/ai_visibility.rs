@@ -220,14 +220,7 @@ fn llms_link_exists(href: &str, index: &SiteIndex) -> bool {
     let Some(route) = normalize::resolve_href(href, "/", index.base_url.as_deref()) else {
         return true;
     };
-    if index.route_exists(&index.route_for(&route)) {
-        return true;
-    }
-
-    index
-        .dist_path
-        .join(normalize::decode_path(&route).trim_start_matches('/'))
-        .exists()
+    index.route_exists(&index.route_for(&route)) || index.serves_file(&route)
 }
 
 fn has_author_or_publisher(json: &serde_json::Value) -> bool {

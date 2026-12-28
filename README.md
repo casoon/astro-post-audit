@@ -406,7 +406,7 @@ postAudit({
 | `hints.sourceFiles` | `boolean` | `false` | Show likely source file paths (e.g. `src/content/blog/post.mdx`) next to `dist/` findings. Heuristic — may not always match. |
 | `groups` | `GroupsConfig` | — | Enable rule groups: `seo`, `a11y`, `links`, `performance`, `privacy`, `viz_alternatives`. `true` enables the group, `"warn"` enables but downgrades all findings to warnings. See [Display-mode convention](#display-mode-convention) for `viz_alternatives`. |
 | `goLive` | `GoLiveConfig` | — | Production readiness gate. See [Go-live gate](#go-live-gate). |
-| `pageOverview` | `boolean` | `false` | Print a page properties table (title, description, canonical, OG, H1, lang, JSON-LD) instead of running checks. |
+| `pageOverview` | `boolean` | `false` | Print a page properties table (title, description, canonical, OG, H1, lang, JSON-LD) instead of running checks. `reports.json` receives the same data; other reports are skipped. |
 | `benchmark` | `boolean` | `false` | Print per-check timing breakdown. |
 | `progress` | `boolean \| 'verbose'` | auto | Live progress bar on stderr while checks run. Auto-on in an interactive terminal, silent in CI. Set `true`/`false` to force; `'verbose'` lists every check with its finding count and time. |
 | `color` | `'auto' \| 'always' \| 'never'` | `'auto'` | Colour for the text report and progress output. `auto` styles only an interactive terminal and honours `NO_COLOR`; `always` forces colour and Unicode symbols for piped logs shown in a colour-capable terminal. |
@@ -429,7 +429,7 @@ postAudit({ writeBaseline: true, baseline: '.audit-baseline.json' })
 postAudit({ baseline: '.audit-baseline.json' })
 ```
 
-Commit `.audit-baseline.json` to version control. Delete entries from it to re-enable specific checks.
+Commit `.audit-baseline.json` to version control. Delete entries from it to bring findings back. Every entry stands for one finding, so a second problem of the same rule in the same file is reported as new.
 
 #### Groups shorthand
 

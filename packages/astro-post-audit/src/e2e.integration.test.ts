@@ -22,6 +22,7 @@ function writeProject(
   root: string,
   pageContent: string,
   optionsLiteral: string,
+  astroOptions = "",
 ): void {
   mkdirSync(join(root, "src", "pages"), { recursive: true });
   symlinkSync(packageNodeModules, join(root, "node_modules"), "junction");
@@ -33,6 +34,7 @@ import postAudit from "${integrationUrl}";
 export default defineConfig({
   site: "https://example.com",
   integrations: [postAudit(${optionsLiteral})],
+  ${astroOptions}
 });`,
   );
   writeFileSync(join(root, "src", "pages", "index.astro"), pageContent);
@@ -63,7 +65,70 @@ function runAstroBuild(
   }
 }
 
+/** A page without findings of its own around `body`. */
+function page(title: string, path: string, body: string): string {
+  return `<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${title}</title>
+    <link rel="canonical" href="https://example.com${path}" />
+  </head>
+  <body><main><h1>${title}</h1>${body}</main></body>
+</html>`;
+}
+
 describe("postAudit e2e", () => {
+  for (const [name, astroOptions, base, about] of [
+    ["the default format", "", "", "/%C3%BCber-uns/"],
+    ["a base path", 'base: "/docs",', "/docs", "/docs/%C3%BCber-uns/"],
+    ["build.format file", 'build: { format: "file" },', "", "/%C3%BCber-uns.html"],
+  ]) {
+    it(`accepts redirects and non-ASCII URLs with ${name}`, () => {
+      const root = mkdtempSync(join(tmpdir(), "astro-post-audit-urls-"));
+      writeProject(
+        root,
+        page("Home", `${base}/`, `<a href="${base}/über-uns">About us</a><a href="${base}/old">Old page</a>`),
+        "{ throwOnError: true, reports: { json: 'report.json' } }",
+        `${astroOptions} redirects: { "/old": "${base}/über-uns" },`,
+      );
+      writeFileSync(
+        join(root, "src", "pages", "über-uns.astro"),
+        page("About us", about, `<a href="${base}/">Home page</a>`),
+      );
+
+      const result = runAstroBuild(root);
+      assert.equal(result.ok, true, result.output);
+      const report = JSON.parse(readFileSync(join(root, "report.json"), "utf-8"));
+      const ids = report.findings.map((f: { rule_id: string }) => f.rule_id);
+      for (const id of ["links/broken", "canonical/target-missing"]) {
+        assert.equal(ids.includes(id), false, JSON.stringify(report.findings, null, 1));
+      }
+    });
+  }
+
+  it("finds a transition:name used twice", () => {
+    const root = mkdtempSync(join(tmpdir(), "astro-post-audit-transitions-"));
+    writeProject(
+      root,
+      page(
+        "Home",
+        "/",
+        '<p transition:name="hero">One</p><p transition:name="hero">Two</p><p transition:name="other">Three</p>',
+      ),
+      "{ rules: { view_transitions: { enabled: true } }, reports: { json: 'report.json' } }",
+    );
+
+    const result = runAstroBuild(root);
+    assert.equal(result.ok, true, result.output);
+    const report = JSON.parse(readFileSync(join(root, "report.json"), "utf-8"));
+    const duplicates = report.findings.filter(
+      (f: { rule_id: string }) => f.rule_id === "view-transitions/duplicate-name",
+    );
+    assert.equal(duplicates.length, 1, JSON.stringify(report.findings, null, 1));
+    assert.match(duplicates[0].message, /'hero'/);
+  });
+
   it("passes on a valid Astro build fixture", () => {
     const root = mkdtempSync(join(tmpdir(), "astro-post-audit-good-"));
     writeProject(
