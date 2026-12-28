@@ -6,6 +6,8 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-28
+
 ### Changed
 
 - **Baseline:** every entry covers one finding. A new problem of the same rule in the same file is reported; before, one entry without an exact place hid all of them. A hand-written entry without `selector` therefore no longer switches a rule off for the whole file. Details: [Baseline](https://casoon.github.io/astro-post-audit/docs/guides/rollout/#baseline).
