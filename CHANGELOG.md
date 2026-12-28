@@ -16,6 +16,7 @@ reconstructed from the git history and the README release notes.
 
 ### Fixed
 
+- **Assets:** `rules.assets.check_image_dimensions` works without `check_broken_assets`. It reports `assets/img-dimensions` when `rules.images.check_missing_dimensions` is off.
 - **Configuration:** with `groups: { … : 'warn' }`, a `severity` entry under an old rule id applies in every run instead of at random.
 - **Configuration:** `rules.site.base_url` is no longer overwritten by Astro's `site`; the `site` option still goes first.
 - **Content style:** large tables and lists no longer slow the check down; a table with 500 rows took seconds.
