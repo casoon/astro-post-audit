@@ -155,29 +155,25 @@ function deepMerge(base, override) {
 }
 function expandGroups(groups, userRules) {
     let accumulated = {};
-    const warnOverrides = {};
     for (const [name, value] of Object.entries(groups)) {
         if (!value)
             continue;
-        const def = GROUP_DEFS[name];
-        accumulated = deepMerge(accumulated, def.rules);
-        if (value === "warn") {
-            for (const id of def.ruleIds) {
-                warnOverrides[id] = "warning";
-            }
-        }
+        accumulated = deepMerge(accumulated, GROUP_DEFS[name].rules);
     }
-    const merged = deepMerge(accumulated, userRules);
-    if (Object.keys(warnOverrides).length > 0) {
-        merged.severity = { ...warnOverrides, ...userRules.severity };
-    }
-    return merged;
+    return deepMerge(accumulated, userRules);
+}
+/** Rule ids of the groups set to 'warn', as severity overrides. */
+function warnSeverity(groups) {
+    return Object.fromEntries(warnGroups(groups)
+        .flatMap((name) => GROUP_DEFS[name].ruleIds)
+        .map((id) => [id, "warning"]));
 }
 /** Check modules of the groups set to 'warn' (see GROUP_DEFS). */
 function warnModules(groups) {
-    return Object.entries(groups)
-        .filter(([, value]) => value === "warn")
-        .flatMap(([name]) => GROUP_DEFS[name].modules);
+    return warnGroups(groups).flatMap((name) => GROUP_DEFS[name].modules);
+}
+function warnGroups(groups) {
+    return Object.keys(groups).filter((name) => groups[name] === "warn");
 }
 const STYLE_RULE_TYPES = [
     "density_per_1000_words",
@@ -258,7 +254,7 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                     logger.warn('astro-post-audit: "rules" is an empty object — using default config.');
                 }
                 // Warn: `site` missing but canonical/sitemap checks active
-                const effectiveSite = options.site ?? siteUrl;
+                const effectiveSite = options.site ?? resolvedRules.site?.base_url ?? siteUrl;
                 if (!effectiveSite) {
                     const canonicalActive = resolvedRules.canonical?.require !== false;
                     const sitemapActive = resolvedRules.sitemap?.canonical_must_be_in_sitemap !== false;
@@ -319,9 +315,15 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                         ...(basePath ? { base_path: basePath } : {}),
                     };
                 }
-                const groupWarnModules = options.groups ? warnModules(options.groups) : [];
-                if (groupWarnModules.length > 0)
-                    stdinConfig.warn_modules = groupWarnModules;
+                if (options.groups) {
+                    const modules = warnModules(options.groups);
+                    if (modules.length > 0)
+                        stdinConfig.warn_modules = modules;
+                    // Kept apart from `severity`, so that entries of the user always go first.
+                    const severity = warnSeverity(options.groups);
+                    if (Object.keys(severity).length > 0)
+                        stdinConfig.group_severity = severity;
+                }
                 // The binary only caches when it gets a path; it is unused unless html_validation runs.
                 if (rootDir && resolvedRules.html_validation?.cache !== false) {
                     stdinConfig.html_validation = {
@@ -432,7 +434,10 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                     : options.output
                         ? resolve(root, options.output)
                         : undefined;
-                if (outputPath)
+                // The overview is a table for the terminal, plus the JSON report if one is set.
+                const overview = options.pageOverview === true;
+                const captured = outputPath !== undefined && !overview;
+                if (captured)
                     stdinConfig.format = "json";
                 const outputMarkdownPath = options.reports?.markdown
                     ? resolve(root, options.reports.markdown)
@@ -453,6 +458,10 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                     extraReports.push({ format: "sarif", path: outputSarifPath });
                 if (outputHtmlPath)
                     extraReports.push({ format: "html", path: outputHtmlPath });
+                if (overview && extraReports.length > 0) {
+                    logger.warn("pageOverview writes only the JSON report; the other reports are skipped.");
+                    extraReports.length = 0;
+                }
                 // The binary writes the JSON report itself: a large report would overflow the
                 // capture buffer of execFileSync (ENOBUFS).
                 const binaryReports = outputPath
@@ -471,14 +480,15 @@ export default function postAudit(options = {}, deps = defaultDeps) {
                 try {
                     deps.execFileSync(binaryPath, args, {
                         // With a JSON report, stdout carries the same JSON again; it is not needed.
-                        stdio: ["pipe", outputPath ? "ignore" : "inherit", "inherit"],
+                        stdio: ["pipe", captured ? "ignore" : "inherit", "inherit"],
                         input: stdinInput,
                     });
                     logJsonReport();
                     for (const r of extraReports) {
                         logger.info(`${r.format.charAt(0).toUpperCase() + r.format.slice(1)} report written to ${r.path}`);
                     }
-                    logger.info("All checks passed!");
+                    if (!overview)
+                        logger.info("All checks passed!");
                 }
                 catch (err) {
                     const exitCode = err && typeof err === "object" && "status" in err

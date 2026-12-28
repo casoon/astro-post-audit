@@ -418,7 +418,8 @@ describe("postAudit", () => {
 
     const a11y = auditConfig?.a11y as Record<string, unknown>;
     assert.equal(a11y.viz_alternatives, true);
-    const severity = auditConfig?.severity as Record<string, string>;
+    assert.equal(auditConfig?.severity, undefined);
+    const severity = auditConfig?.group_severity as Record<string, string>;
     assert.equal(severity["images/alt-missing"], "warning");
     assert.equal(
       Object.keys(severity).some((id) => id.startsWith("a11y/")),
@@ -525,6 +526,40 @@ describe("postAudit", () => {
     assert.ok(reports[0].path.endsWith("audit-report.json"));
     assert.deepEqual(stdio, ["pipe", "ignore", "inherit"]);
     assert.ok(info.includes("Audit passed (3 files checked)."));
+  });
+
+  it("keeps the user's severity apart from the warn groups", () => {
+    const { config } = auditConfigFor({
+      groups: { a11y: "warn" },
+      rules: { severity: { "a11y/img-alt": "off" } },
+    });
+    assert.deepEqual(config.severity, { "a11y/img-alt": "off" });
+    assert.equal(
+      (config.group_severity as Record<string, string>)["images/alt-missing"],
+      "warning",
+    );
+  });
+
+  it("prints the page overview and writes only its JSON report", () => {
+    const { config, stdio, info } = auditConfigFor(
+      { pageOverview: true, reports: { json: "overview.json", html: "overview.html" } },
+      () => JSON.stringify({ pages: [], stats: { total_pages: 0 } }),
+    );
+    assert.equal(config.format, undefined);
+    assert.deepEqual(stdio, ["pipe", "inherit", "inherit"]);
+    assert.deepEqual(
+      (config.extra_reports as { format: string }[]).map((r) => r.format),
+      ["json"],
+    );
+    assert.equal(info.includes("All checks passed!"), false);
+  });
+
+  it("uses rules.site.base_url unless the site option is set", () => {
+    const rules = { site: { base_url: "https://rules.example" } };
+    const site = (options: PostAuditOptions) =>
+      (auditConfigFor(options).config.site as { base_url: string }).base_url;
+    assert.equal(site({ site: undefined, rules }), "https://rules.example");
+    assert.equal(site({ site: "https://option.example", rules }), "https://option.example");
   });
 
   it("passes Astro's base to the binary (#97)", () => {

@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use runemark::{
     ColorMode, Confidence as RunemarkConfidence, Console, DetailLevel, Finding as RunemarkFinding,
     FindingGroup, Location as RunemarkLocation, Metric, Report as RunemarkReport, ScopeNote, Tone,
@@ -146,6 +146,15 @@ fn runemark_confidence(outcome: Outcome) -> Option<RunemarkConfidence> {
     }
 }
 
+/// Write a report or baseline file, creating its folder; an error names the path.
+pub fn write_file(path: &str, content: &str) -> Result<()> {
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir)
+            .with_context(|| format!("could not create the folder '{}'", dir.display()))?;
+    }
+    std::fs::write(path, content).with_context(|| format!("could not write '{path}'"))
+}
+
 /// Was der Lauf über seine eigene Reichweite zu sagen hat.
 ///
 /// Ohne diese Angaben hieße „nicht geprüft" nach außen dasselbe wie
@@ -209,7 +218,10 @@ impl Reporter {
                 }
                 Ok(())
             }
-            Format::Json => self.print_json(findings, summary, benchmark),
+            Format::Json => {
+                println!("{}", self.render_json(findings, summary, benchmark)?);
+                Ok(())
+            }
             Format::Markdown => {
                 print!("{}", self.render_markdown(findings, summary));
                 Ok(())
@@ -232,24 +244,7 @@ impl Reporter {
         benchmark: Option<&BenchmarkData>,
     ) -> Result<String> {
         match self.format {
-            Format::Json => {
-                #[derive(Serialize)]
-                struct Report<'a> {
-                    findings: &'a [Finding],
-                    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-                    inputs: &'a [a11y_report::InputNote],
-                    summary: &'a Summary,
-                    #[serde(skip_serializing_if = "Option::is_none")]
-                    benchmark: Option<&'a BenchmarkData>,
-                }
-                let report = Report {
-                    findings,
-                    inputs: &self.run.inputs,
-                    summary,
-                    benchmark,
-                };
-                Ok(serde_json::to_string_pretty(&report)?)
-            }
+            Format::Json => self.render_json(findings, summary, benchmark),
             Format::Markdown => Ok(self.render_markdown(findings, summary)),
             Format::Sarif => self.render_sarif(findings),
             Format::Html => Ok(self.render_html(findings, summary)),
@@ -330,12 +325,12 @@ impl Reporter {
         Ok(())
     }
 
-    fn print_json(
+    fn render_json(
         &self,
         findings: &[Finding],
         summary: &Summary,
         benchmark: Option<&BenchmarkData>,
-    ) -> Result<()> {
+    ) -> Result<String> {
         #[derive(Serialize)]
         struct Report<'a> {
             findings: &'a [Finding],
@@ -362,8 +357,7 @@ impl Reporter {
             summary,
             benchmark,
         };
-        println!("{}", serde_json::to_string_pretty(&report)?);
-        Ok(())
+        Ok(serde_json::to_string_pretty(&report)?)
     }
 
     fn render_markdown(&self, findings: &[Finding], summary: &Summary) -> String {
@@ -617,7 +611,7 @@ impl Reporter {
         let max_file_len = overview
             .pages
             .iter()
-            .map(|p| p.file.len())
+            .map(|p| p.file.chars().count())
             .max()
             .unwrap_or(20)
             .min(50);
@@ -636,8 +630,10 @@ impl Reporter {
 
         // Rows
         for p in &overview.pages {
-            let file_display = if p.file.len() > max_file_len {
-                format!("…{}", &p.file[p.file.len() - max_file_len + 1..])
+            let file_len = p.file.chars().count();
+            let file_display = if file_len > max_file_len {
+                let tail = p.file.chars().skip(file_len - max_file_len + 1);
+                format!("…{}", tail.collect::<String>())
             } else {
                 p.file.clone()
             };

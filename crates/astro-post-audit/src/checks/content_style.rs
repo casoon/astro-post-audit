@@ -1,7 +1,9 @@
+use ego_tree::NodeId;
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use rayon::prelude::*;
 use regex::Regex;
 use scraper::{ElementRef, Html, Selector};
+use std::collections::HashMap;
 
 use crate::config::{self, Config, SeverityLevel, StyleRule, StyleRuleType};
 use crate::discovery::{PageInfo, SiteIndex};
@@ -69,7 +71,8 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         })
         .flat_map(|page| {
             let default_selector = cs.content_selector == DEFAULT_CONTENT_SELECTOR;
-            let text = content_text(page, &content_sel, default_selector, false);
+            let content = content_text(page, &content_sel, default_selector);
+            let text = content.all.join(" ");
             let word_count = text.split_whitespace().count();
             if word_count == 0 {
                 return Vec::new();
@@ -81,8 +84,8 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 .filter_map(|cr| evaluate_rule(cr, &text, word_count, page, &cs.content_selector))
                 .collect();
             // Die Spracherkennung zählt nur Text in der Seitensprache.
-            let own_language_text = content_text(page, &content_sel, default_selector, true);
-            if let Some(finding) = language_mismatch_finding(page, &own_language_text, cs) {
+            let own_language = content.own_language.join(" ");
+            if let Some(finding) = language_mismatch_finding(page, &own_language, cs) {
                 findings.push(finding);
             }
             findings
@@ -102,34 +105,41 @@ fn build_exclude_set(patterns: &[String]) -> Result<Option<GlobSet>, globset::Er
     Ok(Some(builder.build()?))
 }
 
+/// The text of the content roots of a page.
+#[derive(Default)]
+struct ContentText {
+    all: Vec<String>,
+    /// Without passages marked with another `lang` than the page (`<li lang="en">`).
+    own_language: Vec<String>,
+}
+
 fn content_text(
     page: &PageInfo,
     content_selector: &Selector,
     use_default_conventions: bool,
-    own_language_only: bool,
-) -> String {
+) -> ContentText {
     let html = page.parse_html();
-    let page_language = own_language_only
-        .then(|| primary_language(page.html_lang.as_deref()))
-        .flatten();
-    let page_language = page_language.as_deref();
+    let page_language = primary_language(page.html_lang.as_deref());
+    let mut text = ContentText::default();
     if use_default_conventions {
-        return primary_content_root(&html)
-            .map(|element| content_text_from_element(element, true, page_language))
-            .unwrap_or_default();
+        if let Some(root) = primary_content_root(&html) {
+            text.collect(root, true, page_language.as_deref());
+        }
+        return text;
     }
 
-    html.select(content_selector)
+    for root in html.select(content_selector) {
         // Custom selectors retain their existing behavior: only extract
         // outermost matches so nested containers are not counted twice.
-        .filter(|el| {
-            !el.ancestors()
-                .filter_map(ElementRef::wrap)
-                .any(|ancestor| content_selector.matches(&ancestor))
-        })
-        .map(|element| content_text_from_element(element, false, page_language))
-        .collect::<Vec<_>>()
-        .join(" ")
+        let nested = root
+            .ancestors()
+            .filter_map(ElementRef::wrap)
+            .any(|ancestor| content_selector.matches(&ancestor));
+        if !nested {
+            text.collect(root, false, page_language.as_deref());
+        }
+    }
+    text
 }
 
 /// Choose the semantic content root used by the built-in selector. An article
@@ -146,72 +156,75 @@ fn primary_content_root(html: &Html) -> Option<ElementRef<'_>> {
         .or_else(|| html.select(&prose).next())
 }
 
-/// `page_language`: Text unter einem `lang`, das davon abweicht (`<li lang="en">`),
-/// ist ausgezeichnet fremdsprachig und fällt heraus.
-fn content_text_from_element(
-    element: ElementRef<'_>,
-    exclude_layout: bool,
-    page_language: Option<&str>,
-) -> String {
-    element
-        .descendants()
-        .filter_map(|node| {
-            let foreign = page_language.is_some_and(|page_language| {
-                node.ancestors()
-                    .filter_map(ElementRef::wrap)
-                    .find_map(|a| a.attr("lang").or_else(|| a.attr("xml:lang")))
-                    .and_then(|language| primary_language(Some(language)))
-                    .is_some_and(|l| !l.is_empty() && l != page_language)
-            });
-            if foreign {
-                return None;
+impl ContentText {
+    /// Walks down from `root` and leaves out whole subtrees, so every node is visited once.
+    fn collect(&mut self, root: ElementRef<'_>, exclude_layout: bool, page_language: Option<&str>) {
+        let mut cards = LinkCards::default();
+        let ancestors = || root.ancestors().filter_map(ElementRef::wrap);
+        if exclude_layout && ancestors().any(|el| is_non_content_element(&el, &mut cards)) {
+            return;
+        }
+        let foreign = |el: &ElementRef<'_>| {
+            let language = primary_language(el.attr("lang").or_else(|| el.attr("xml:lang")))?;
+            Some(page_language.is_some_and(|page| !language.is_empty() && language != page))
+        };
+        let inherited = ancestors().find_map(|el| foreign(&el)).unwrap_or(false);
+
+        let mut stack = vec![(*root, inherited)];
+        while let Some((node, mut is_foreign)) = stack.pop() {
+            if let Some(text) = node.value().as_text() {
+                self.all.push(text.to_string());
+                if !is_foreign {
+                    self.own_language.push(text.to_string());
+                }
             }
-            if exclude_layout
-                && node
-                    .ancestors()
-                    .filter_map(ElementRef::wrap)
-                    .any(|ancestor| is_non_content_element(&ancestor))
-            {
-                return None;
+            if let Some(el) = ElementRef::wrap(node) {
+                if exclude_layout && is_non_content_element(&el, &mut cards) {
+                    continue;
+                }
+                is_foreign = foreign(&el).unwrap_or(is_foreign);
             }
-            node.value().as_text().map(|text| {
-                let text: &str = text;
-                text.to_owned()
-            })
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+            stack.extend(node.children().rev().map(|child| (child, is_foreign)));
+        }
+    }
 }
 
-fn is_non_content_element(element: &ElementRef<'_>) -> bool {
+/// Whether the siblings with this parent, tag and class are repeated link cards.
+type LinkCards<'a> = HashMap<(NodeId, &'a str, &'a str), bool>;
+
+fn is_non_content_element<'a>(element: &ElementRef<'a>, cards: &mut LinkCards<'a>) -> bool {
     matches!(
         element.value().name(),
         "aside" | "footer" | "header" | "nav" | "noscript" | "script" | "style" | "template"
-    ) || is_repeated_link_card(element)
+    ) || is_repeated_link_card(element, cards)
 }
 
 /// Exclude a repeated group of linked cards from the surrounding content root.
 /// A repeated card is identified structurally rather than by route or project
 /// class name: at least three sibling elements share its tag and class and each
 /// contains a link plus an H2/H3 heading.
-fn is_repeated_link_card(element: &ElementRef<'_>) -> bool {
-    let Some(class) = element.attr("class") else {
+fn is_repeated_link_card<'a>(element: &ElementRef<'a>, cards: &mut LinkCards<'a>) -> bool {
+    let name = element.value().name();
+    let Some(class) = element.value().attr("class") else {
         return false;
     };
     let Some(parent) = element.parent().and_then(ElementRef::wrap) else {
         return false;
     };
 
-    parent
-        .child_elements()
-        .filter(|sibling| {
-            sibling.value().name() == element.value().name()
-                && sibling.attr("class") == Some(class)
-                && is_link_card(sibling)
-        })
-        .take(3)
-        .count()
-        == 3
+    // One answer for the whole group: asking per sibling would be quadratic.
+    *cards.entry((parent.id(), name, class)).or_insert_with(|| {
+        parent
+            .child_elements()
+            .filter(|sibling| {
+                sibling.value().name() == name
+                    && sibling.attr("class") == Some(class)
+                    && is_link_card(sibling)
+            })
+            .take(3)
+            .count()
+            == 3
+    })
 }
 
 fn is_link_card(element: &ElementRef<'_>) -> bool {

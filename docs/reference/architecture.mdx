@@ -40,6 +40,7 @@ the integration.
 ## Release artifacts
 
 Each `vX.Y.Z` tag builds binaries for `aarch64-apple-darwin`, `x86_64-unknown-linux-gnu`,
-`aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`. The npm
-package and the crate are published manually by the maintainer, with the same version as the
-tag.
+`aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`. Once the
+GitHub release exists, the same workflow publishes the npm package (with provenance) and the crate
+through trusted publishing. Both jobs wait for the maintainer's approval; no registry token is
+stored.

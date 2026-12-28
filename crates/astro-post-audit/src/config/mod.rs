@@ -130,6 +130,8 @@ pub struct Config {
     /// Check modules of rule groups set to `'warn'`: their findings are capped at
     /// warning severity unless `severity` names the rule explicitly.
     pub warn_modules: Vec<String>,
+    /// Severities set by `groups: 'warn'`; any entry in `severity` goes first.
+    pub group_severity: SeverityConfig,
     pub go_live: GoLiveConfig,
 }
 

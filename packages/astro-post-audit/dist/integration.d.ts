@@ -36,7 +36,7 @@ export interface StyleRule {
 export interface RulesConfig {
     /** Site-level settings. */
     site?: {
-        /** Base URL for canonical/sitemap checks. Also settable via `site` option or Astro's `site` config. */
+        /** Base URL for canonical/sitemap checks. The `site` option goes first; without either, Astro's `site` config applies. */
         base_url?: string;
     };
     /** File filters — glob patterns to include or exclude pages from all checks. */

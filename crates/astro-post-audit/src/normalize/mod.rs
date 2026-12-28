@@ -126,7 +126,8 @@ fn has_other_scheme(href: &str) -> bool {
         && !scheme.eq_ignore_ascii_case("https")
 }
 
-/// Check if a URL/href is internal (relative or same-origin).
+/// Check if a URL/href is internal: relative, or on the host of the site. `http://` and
+/// `https://` are the same site, so an outdated `http://` link is still checked.
 pub fn is_internal(href: &str, base_url: Option<&str>) -> bool {
     if has_other_scheme(href) {
         return false;
@@ -149,10 +150,11 @@ pub fn is_internal(href: &str, base_url: Option<&str>) -> bool {
         return false;
     }
 
-    // Absolute URLs - compare origin
+    // Absolute URLs - compare host and port
     if let Some(base) = base_url {
         if let (Ok(base_parsed), Ok(href_parsed)) = (Url::parse(base), Url::parse(href)) {
-            return href_parsed.origin() == base_parsed.origin();
+            return href_parsed.host() == base_parsed.host()
+                && href_parsed.port() == base_parsed.port();
         }
     }
 

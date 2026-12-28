@@ -236,7 +236,7 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                     // Check if route exists or if it's a file asset
                     if !index.route_exists(&normalized) {
                         // Also check raw path as file
-                        let is_file = index.dist_path_for(&resolved).is_some_and(|p| p.exists());
+                        let is_file = index.serves_file(&resolved);
                         if !is_known_route && !is_file {
                             let schwere = if config.links.fail_on_broken {
                                 Severity::High
