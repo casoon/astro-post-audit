@@ -4414,6 +4414,111 @@ fn redirects_loop() {
     );
 }
 
+/// Findings of `rule` for a home page with `body`, an `/about/` page and a `_redirects` file.
+fn redirects_file_findings(rules: &str, body: &str, config: &str, rule: &str) -> Vec<String> {
+    let dir = TempDir::new().unwrap();
+    write_valid_page(dir.path(), "about/index.html", "About", "About", "/about/");
+    fs::write(dir.path().join("logo.png"), "x").unwrap();
+    fs::write(dir.path().join("_redirects"), rules).unwrap();
+    fs::write(
+        dir.path().join("index.html"),
+        format!(r#"<!DOCTYPE html><html lang="en"><head><title>Home</title></head><body><main><h1 id="top">Home</h1>{body}</main></body></html>"#),
+    )
+    .unwrap();
+    let (json, _) = run_audit_json(
+        dir.path(),
+        &format!(r#"{{"site":{{"base_url":"https://example.com"}},{config}}}"#),
+    );
+    json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"] == rule)
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn redirects_file_links_are_checked_to_their_target() {
+    let broken = |rules: &str, href: &str| {
+        let body = format!(r#"<a href="{href}">Link</a>"#);
+        redirects_file_findings(rules, &body, r#""links":{}"#, "links/broken")
+    };
+    for (rules, href) in [
+        ("/old /about/ 301", "/old"),
+        ("/old /about/ 301", "https://example.com/old/?a=1#x"),
+        ("/old /mid\n/mid /about", "/old"),
+        ("/team/* /about/ 200", "/team/x"),
+        ("/old https://example.org/", "/old"),
+        // The page exists; the rule only applies to paths without one.
+        ("/about /gone", "/about/"),
+        ("/api/* /.netlify/functions/:splat 200", "/api/hello"),
+        ("/about /gone 301!", "#top"),
+    ] {
+        assert_eq!(broken(rules, href), Vec::<String>::new(), "{rules} {href}");
+    }
+    for (rules, href, missing) in [
+        ("/old /gone 301", "/old", "'/gone'"),
+        ("/old /mid\n/mid /gone", "/old", "'/gone'"),
+        ("/blog/* /news/:splat", "/blog/a", "'/news/a'"),
+        ("/about /gone 301!", "/about/", "'/gone'"),
+        ("/old /mid 200\n/mid /about/", "/old", "'/mid'"),
+        ("/old /old/ 301", "/old", "'/old'"),
+        ("/* /index.html 200", "/typo", "'/typo'"),
+        ("/old /about/ 404", "/old", "'/old'"),
+        ("/a /b\n/b /a", "/a", "Redirect loop"),
+        ("/a/* /a/b/:splat", "/a/x", "Redirect loop"),
+    ] {
+        let found = broken(rules, href);
+        assert_eq!(found.len(), 1, "{rules} {href}: {found:?}");
+        assert!(found[0].contains(missing), "{rules} {href}: {found:?}");
+    }
+}
+
+#[test]
+fn redirects_file_respects_options_and_other_link_checks() {
+    let link = r#"<a href="/old">Link</a>"#;
+    let off = r#""links":{"follow_redirects_file":false}"#;
+    let found = redirects_file_findings("/old /about/", link, off, "links/broken");
+    assert_eq!(found.len(), 1, "{found:?}");
+
+    // A server-rendered route answers before the rule does.
+    let known = r#""links":{"known_routes":["/old/"]}"#;
+    assert!(redirects_file_findings("/old /gone", link, known, "links/broken").is_empty());
+
+    // The query of the target is not in the link; one in the link still is.
+    let query = |href: &str| {
+        let body = format!(r#"<a href="{href}">Link</a>"#);
+        redirects_file_findings(
+            "/old /about/?a=1",
+            &body,
+            r#""links":{}"#,
+            "links/query-params",
+        )
+        .len()
+    };
+    assert_eq!((query("/old"), query("/old?b=2")), (0, 1));
+
+    let http = r#"<a href="http://example.com/old">Link</a>"#;
+    let found =
+        redirects_file_findings("/old /about/", http, r#""links":{}"#, "links/mixed-content");
+    assert_eq!(found.len(), 1, "{found:?}");
+}
+
+#[test]
+fn redirects_file_applies_to_assets() {
+    let rules = "/img/* /:splat\n/cdn/* /.netlify/images?url=/:splat 200";
+    let body = r#"<img src="/img/logo.png" alt="Logo"><img src="/cdn/x.png" alt="X"><img src="/img/gone.png" alt="Gone">"#;
+    let found = redirects_file_findings(
+        rules,
+        body,
+        r#""assets":{"check_broken_assets":true}"#,
+        "assets/broken",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("/gone.png"), "{found:?}");
+}
+
 /// The page Astro writes for an entry in `redirects` (core/routing/3xx.js).
 fn write_astro_redirect(dir: &Path, rel: &str, target: &str) {
     let full = dir.join(rel);

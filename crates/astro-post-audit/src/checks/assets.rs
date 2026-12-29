@@ -56,12 +56,12 @@ fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 }
                 match super::links::configured_target(src, &page.route, index, config) {
                     Ok(target)
-                        if should_check_asset(target)
-                            && !super::links::ignored(&ignore, target, &page.route, index) =>
+                        if should_check_asset(&target)
+                            && !super::links::ignored(&ignore, &target, &page.route, index) =>
                     {
-                        check_asset_exists(index, target, &page.rel_path, selector, &mut findings);
+                        check_asset_exists(index, &target, &page.rel_path, selector, &mut findings);
                     }
-                    Err(()) => findings.push(
+                    Err(super::links::NoTarget::Loop) => findings.push(
                         Finding::fail("assets/broken", format!("Redirect loop for '{src}'"))
                             .with_severity(Severity::High)
                             .at(Location::file(page.rel_path.clone()).with_selector(selector)),

@@ -1,6 +1,7 @@
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use percent_encoding::percent_decode_str;
 use rayon::prelude::*;
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use crate::config::Config;
@@ -45,38 +46,90 @@ pub(crate) fn ignored(patterns: &GlobSet, href: &str, route: &str, index: &SiteI
                 .is_some_and(|path| patterns.is_match(path)))
 }
 
-/// Follow exact Astro config routes. Existing content has priority over config redirects.
+/// Why a link has no target in dist to check.
+#[derive(Debug, PartialEq)]
+pub(crate) enum NoTarget {
+    /// The redirects never arrive at a page.
+    Loop,
+    /// A rule hands the path to a service of the host, such as a Netlify function.
+    HostService,
+}
+
+/// Browsers give up after 20 redirects.
+const MAX_REDIRECTS: usize = 20;
+
+/// Follow exact Astro config routes and the rules of a `_redirects` file. Existing content
+/// has priority over both, unless a `_redirects` rule is forced (`301!`).
 pub(crate) fn configured_target<'a>(
     href: &'a str,
     route: &str,
     index: &SiteIndex,
     config: &'a Config,
-) -> Result<&'a str, ()> {
-    let mut target = href;
+) -> Result<Cow<'a, str>, NoTarget> {
+    let mut target = Cow::Borrowed(href);
     let redirects = &config.site.redirects;
+    let hosting = index.hosting_redirects.as_ref();
+    // `#section` stays on the page, whatever the rules say.
+    if (redirects.is_empty() && hosting.is_none()) || href.starts_with('#') {
+        return Ok(target);
+    }
+    let base = index.base_url.as_deref();
+    let resolve = |url: &str| {
+        normalize::is_internal(url, base)
+            .then(|| normalize::resolve_href(url, route, base))
+            .flatten()
+            .map(|path| normalize::decode_path(&path).into_owned())
+    };
     let mut seen = HashSet::new();
-    while !redirects.is_empty() && normalize::is_internal(target, index.base_url.as_deref()) {
-        let Some(path) = normalize::resolve_href(target, route, index.base_url.as_deref()) else {
-            break;
-        };
-        let path = normalize::decode_path(&path).into_owned();
-        let Some(dest) = redirects
+    while let Some(path) = resolve(&target) {
+        let page_route = index.route_for(&path);
+        let page = index.page_at(&page_route);
+        let is_content = page.is_some_and(|page| page.meta_refresh_target.is_none());
+
+        let configured = redirects
             .get(&path)
             .or_else(|| redirects.get(path.trim_end_matches('/')))
-            .or_else(|| redirects.get(&format!("{path}/")))
-        else {
-            break;
+            .or_else(|| redirects.get(&format!("{path}/")));
+        let (next, rewrite) = if let Some(dest) = configured {
+            if is_content {
+                break;
+            }
+            (Cow::Borrowed(dest.as_str()), false)
+        } else {
+            let Some((hosting, hit)) = hosting.and_then(|h| Some((h, h.find(&path)?))) else {
+                break;
+            };
+            let answered = is_content
+                || (page.is_none() && index.serves_file(&path))
+                || hosting
+                    .known_routes
+                    .as_ref()
+                    .is_some_and(|routes| routes.is_match(&page_route));
+            if answered && !hit.force {
+                break;
+            }
+            let next_path = resolve(&hit.target);
+            // `/a /a/ 301` only settles the slash.
+            if next_path
+                .as_deref()
+                .is_some_and(|next| next.trim_end_matches('/') == path.trim_end_matches('/'))
+            {
+                break;
+            }
+            if next_path
+                .is_some_and(|next| next.starts_with("/.netlify/") || next.starts_with("/cdn-cgi/"))
+            {
+                return Err(NoTarget::HostService);
+            }
+            (Cow::Owned(hit.target), hit.rewrite)
         };
-        if index
-            .page_at(&index.route_for(&path))
-            .is_some_and(|page| page.meta_refresh_target.is_none())
-        {
+        if !seen.insert(path) || seen.len() > MAX_REDIRECTS {
+            return Err(NoTarget::Loop);
+        }
+        target = next;
+        if rewrite {
             break;
         }
-        if !seen.insert(path) {
-            return Err(());
-        }
-        target = dest;
     }
     Ok(target)
 }
@@ -153,15 +206,17 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             for href in &page.anchor_hrefs {
                 let original = href.as_str();
                 if ignored(&ignore, original, &page.route, index) { continue; }
-                let href = match configured_target(original, &page.route, index, config) {
+                let target = match configured_target(original, &page.route, index, config) {
                     Ok(target) => target,
-                    Err(()) => {
+                    Err(NoTarget::HostService) => continue,
+                    Err(NoTarget::Loop) => {
                         findings.push(Finding::fail("links/broken", format!("Redirect loop for '{original}'"))
                             .with_severity(if config.links.fail_on_broken { Severity::High } else { Severity::Medium })
                             .at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{original}']"))));
                         continue;
                     }
                 };
+                let href = target.as_ref();
                 if href != original && ignored(&ignore, href, &page.route, index) { continue; }
 
                 if config.links.check_empty_fragments {
@@ -205,11 +260,11 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                     continue;
                 }
 
-                // Check query params
-                if config.links.forbid_query_params_internal && normalize::has_query_params(href) {
+                // Check query params: those of the link, not of a redirect target
+                if config.links.forbid_query_params_internal && normalize::has_query_params(original) {
                     findings.push(Finding::fail("links/query-params", format!(
                             "Internal link contains query parameters: '{}'",
-                            href
+                            original
                         ))
 .with_severity(Severity::High)
 .at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
@@ -217,8 +272,9 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 }
 
                 // Check mixed content: absolute http:// internal links
-                if config.links.check_mixed_content && href.starts_with("http://") {
-                    findings.push(Finding::fail("links/mixed-content", format!("Internal link uses HTTP instead of HTTPS: '{}'", href))
+                let http = [original, href].into_iter().find(|url| url.starts_with("http://"));
+                if let Some(url) = http.filter(|_| config.links.check_mixed_content) {
+                    findings.push(Finding::fail("links/mixed-content", format!("Internal link uses HTTP instead of HTTPS: '{}'", url))
 .with_severity(Severity::Medium)
 .at(Location::file(page.rel_path.clone()).with_selector(format!("a[href='{}']", original)))
 .with_help("Use HTTPS for all internal links"));
@@ -254,7 +310,11 @@ fn check_internal_links(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                                 .with_severity(schwere)
                                 .at(Location::file(page.rel_path.clone())
                                     .with_selector(format!("a[href='{}']", original)))
-                                .with_help("Verify the route in `src/pages/` or your Content Collection slug. If the target was renamed, update the href."),
+                                .with_help(if href == original {
+                                    "Verify the route in `src/pages/` or your Content Collection slug. If the target was renamed, update the href."
+                                } else {
+                                    "The link is redirected to a missing page. Fix the target in `_redirects` or in Astro's `redirects`, or link to the final page."
+                                }),
                             );
                         }
                     }

@@ -99,6 +99,11 @@ export interface RulesConfig {
         known_routes?: string[];
         /** URL globs skipped by link and broken-asset checks. * matches within a path segment. */
         ignore?: string[];
+        /**
+         * Follow the rules of a `_redirects` file in the build output (Cloudflare, Netlify) and
+         * check their target. Silent without such a file. @default true
+         */
+        follow_redirects_file?: boolean;
     };
     /** Sitemap cross-reference checks. */
     sitemap?: {
