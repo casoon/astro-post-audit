@@ -6,6 +6,8 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-28
+
 ### Changed
 
 - **Baseline:** every entry covers one finding. A new problem of the same rule in the same file is reported; before, one entry without an exact place hid all of them. A hand-written entry without `selector` therefore no longer switches a rule off for the whole file. Details: [Baseline](https://casoon.github.io/astro-post-audit/docs/guides/rollout/#baseline).
@@ -14,6 +16,7 @@ reconstructed from the git history and the README release notes.
 
 ### Fixed
 
+- **Assets:** `rules.assets.check_image_dimensions` works without `check_broken_assets`. It reports `assets/img-dimensions` when `rules.images.check_missing_dimensions` is off.
 - **Configuration:** with `groups: { … : 'warn' }`, a `severity` entry under an old rule id applies in every run instead of at random.
 - **Configuration:** `rules.site.base_url` is no longer overwritten by Astro's `site`; the `site` option still goes first.
 - **Content style:** large tables and lists no longer slow the check down; a table with 500 rows took seconds.

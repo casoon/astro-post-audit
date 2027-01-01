@@ -13,6 +13,12 @@ pub fn check_all(index: &SiteIndex, config: &Config) -> Vec<Finding> {
         findings.extend(check_broken_assets(index, config));
     }
 
+    // With `images.check_missing_dimensions` on, `images/missing-dimensions` reports the
+    // same element; one finding is enough.
+    if config.assets.check_image_dimensions && !config.images.check_missing_dimensions {
+        findings.extend(check_image_dimensions(index));
+    }
+
     if config.assets.require_hashed_filenames {
         findings.extend(check_hashed_filenames(index, config));
     }
@@ -34,10 +40,6 @@ fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
     let script_sel = Selector::parse("script[src]").unwrap();
     let link_sel = Selector::parse("link[rel='stylesheet'][href]").unwrap();
     let srcset_sel = Selector::parse("[srcset]").unwrap();
-    let img_all = config
-        .assets
-        .check_image_dimensions
-        .then(|| Selector::parse("img").unwrap());
 
     index
         .pages
@@ -47,13 +49,23 @@ fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
             let html = page.parse_html();
 
             let mut check = |src: &str, selector: &str| {
-                if !should_check_asset(src) || super::links::ignored(&ignore, src, &page.route, index) { return; }
+                if !should_check_asset(src)
+                    || super::links::ignored(&ignore, src, &page.route, index)
+                {
+                    return;
+                }
                 match super::links::configured_target(src, &page.route, index, config) {
-                    Ok(target) if should_check_asset(target) && !super::links::ignored(&ignore, target, &page.route, index) => {
+                    Ok(target)
+                        if should_check_asset(target)
+                            && !super::links::ignored(&ignore, target, &page.route, index) =>
+                    {
                         check_asset_exists(index, target, &page.rel_path, selector, &mut findings);
                     }
-                    Err(()) => findings.push(Finding::fail("assets/broken", format!("Redirect loop for '{src}'"))
-                        .with_severity(Severity::High).at(Location::file(page.rel_path.clone()).with_selector(selector))),
+                    Err(()) => findings.push(
+                        Finding::fail("assets/broken", format!("Redirect loop for '{src}'"))
+                            .with_severity(Severity::High)
+                            .at(Location::file(page.rel_path.clone()).with_selector(selector)),
+                    ),
                     _ => {}
                 }
             };
@@ -72,28 +84,39 @@ fn check_broken_assets(index: &SiteIndex, config: &Config) -> Vec<Finding> {
                 }
             }
 
-            // Check img width/height for CLS. With `images.check_missing_dimensions` on,
-            // `images/missing-dimensions` reports the same element; one finding is enough.
-            if config.assets.check_image_dimensions && !config.images.check_missing_dimensions {
-                for el in html
-                    .select(img_all.as_ref().expect("img selector initialized"))
-                    .filter(|el| !super::images::in_template(el))
-                {
-                    let has_width = el.value().attr("width").is_some();
-                    let has_height = el.value().attr("height").is_some();
-                    if !has_width || !has_height {
-                        let src = el.value().attr("src").unwrap_or("(unknown)");
-                        findings.push(Finding::fail("assets/img-dimensions", format!(
-                                "Image missing width/height attributes: src='{}'",
-                                src
-                            ))
-.with_severity(Severity::Medium)
-.at(Location::file(page.rel_path.clone()).with_selector(format!("img[src='{}']", src)))
-.with_help("Use <Image>/<Picture> from `astro:assets` (sets width/height automatically) or add explicit width and height attributes to prevent layout shift (CLS)"));
-                    }
+            findings
+        })
+        .collect()
+}
+
+/// Check img width/height for CLS.
+fn check_image_dimensions(index: &SiteIndex) -> Vec<Finding> {
+    let img_sel = Selector::parse("img").unwrap();
+
+    index
+        .pages
+        .par_iter()
+        .flat_map(|page| {
+            let mut findings = Vec::new();
+            let html = page.parse_html();
+            for el in html
+                .select(&img_sel)
+                .filter(|el| !super::images::in_template(el))
+            {
+                if el.attr("width").is_none() || el.attr("height").is_none() {
+                    let src = el.attr("src").unwrap_or("(unknown)");
+                    findings.push(
+                        Finding::fail(
+                            "assets/img-dimensions",
+                            format!("Image missing width/height attributes: src='{}'", src),
+                        )
+                        .with_severity(Severity::Medium)
+                        .at(Location::file(page.rel_path.clone())
+                            .with_selector(format!("img[src='{}']", src)))
+                        .with_help("Use <Image>/<Picture> from `astro:assets` (sets width/height automatically) or add explicit width and height attributes to prevent layout shift (CLS)"),
+                    );
                 }
             }
-
             findings
         })
         .collect()

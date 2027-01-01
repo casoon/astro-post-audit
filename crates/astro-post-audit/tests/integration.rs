@@ -7404,7 +7404,7 @@ fn image_dimensions_skip_svg_with_query_and_templates() {
             "images/missing-dimensions",
         ),
         (
-            r#"{"images":{"check_missing_dimensions":false},"assets":{"check_broken_assets":true,"check_image_dimensions":true}}"#,
+            r#"{"images":{"check_missing_dimensions":false},"assets":{"check_image_dimensions":true}}"#,
             "assets/img-dimensions",
         ),
     ] {
