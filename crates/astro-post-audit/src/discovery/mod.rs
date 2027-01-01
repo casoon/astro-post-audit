@@ -1,3 +1,5 @@
+mod hosting_redirects;
+
 use anyhow::Result;
 use globset::{Glob, GlobSetBuilder};
 use rayon::prelude::*;
@@ -8,6 +10,7 @@ use walkdir::WalkDir;
 
 use crate::config::{Config, TrailingSlash, UrlNormalizationConfig};
 use crate::normalize;
+use hosting_redirects::HostingRedirects;
 
 /// Metadata for a single HTML page (Send-safe: stores raw HTML, not parsed DOM).
 #[derive(Debug, Clone)]
@@ -77,6 +80,8 @@ pub struct SiteIndex {
     pub html_total: usize,
     /// HTML files remaining after include/exclude filtering (diagnostics).
     pub html_matched: usize,
+    /// Rules of the `_redirects` file in dist; `None` without one or if switched off.
+    pub hosting_redirects: Option<HostingRedirects>,
     /// Stylesheets of the build, read once per run (see `styles`).
     pub styles: crate::styles::StyleStore,
 }
@@ -292,6 +297,8 @@ impl SiteIndex {
             );
         }
 
+        let hosting_redirects = HostingRedirects::load(&dist_path, config);
+
         Ok(Self {
             pages,
             redirect_pages,
@@ -306,6 +313,7 @@ impl SiteIndex {
             base_path,
             html_total,
             html_matched,
+            hosting_redirects,
             styles: Default::default(),
         })
     }

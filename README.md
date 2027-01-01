@@ -478,7 +478,7 @@ lists every rule setting with its default. The package also exports a JSON Schem
 
 - **Note on signal type** — Most checks are deterministic (broken links, missing tags). The five dist-only audits are heuristic by design and should be tuned via `severity` for your project.
 - **SEO** — Canonical tags (including cluster detection), robots meta, URL normalization (trailing slash, index.html)
-- **Links** — Broken internal links, query parameters, fragment validation, orphan pages, URL depth, links pointing at redirect pages
+- **Links** — Broken internal links (followed through Astro's `redirects` and a Cloudflare/Netlify `_redirects` file), query parameters, fragment validation, orphan pages, URL depth, links pointing at redirect pages
 - **External Links** — HEAD requests to verify external URLs return 2xx, with domain filtering and concurrency control
 - **Sitemap** — Cross-reference with canonical URLs, stale entries, missing pages
 - **robots.txt** — Existence check, sitemap link, disallow-all detection, crawl-delay threshold, AI bot policy (citation bots such as PerplexityBot/OAI-SearchBot blocked, training bots such as GPTBot/CCBot allowed), noindex/Disallow contradiction, sitemap entries blocked by robots

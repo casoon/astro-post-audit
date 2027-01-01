@@ -815,6 +815,11 @@
                             "description": "Broken internal links are errors (not just warnings).",
                             "type": "boolean"
                         },
+                        "follow_redirects_file": {
+                            "default": true,
+                            "description": "Follow the rules of a `_redirects` file in the build output (Cloudflare, Netlify) and\ncheck their target. Silent without such a file.",
+                            "type": "boolean"
+                        },
                         "forbid_query_params_internal": {
                             "default": true,
                             "description": "Warn on query parameters (`?foo=bar`) in internal links.",

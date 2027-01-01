@@ -6,6 +6,14 @@ reconstructed from the git history and the README release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Links:** link and asset checks follow a `_redirects` file in the build output (Cloudflare, Netlify) and report a missing final target; `rules.links.follow_redirects_file: false` turns it off (#181). Details: [Link targets](https://casoon.github.io/astro-post-audit/docs/reference/api/#link-targets).
+
+### Changed
+
+- **Links:** for a redirected link, `links/query-params` looks at the link itself, no longer at the redirect target.
+
 ## [0.16.0] - 2026-12-28
 
 ### Changed

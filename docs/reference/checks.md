@@ -10,7 +10,7 @@ order: 2
 | Area | Checks |
 | --- | --- |
 | SEO | Canonical tags and cluster detection, robots meta, URL normalisation (trailing slash, `index.html`) |
-| Links | Broken internal links, query parameters, fragments, orphan pages, URL depth |
+| Links | Broken internal links (through Astro's `redirects` and a `_redirects` file), query parameters, fragments, orphan pages, URL depth |
 | Sitemap | Cross-reference with canonical URLs, stale entries, missing pages |
 | robots.txt | Existence, sitemap link, disallow-all, crawl-delay, AI bot policy, noindex/Disallow contradictions, sitemap entries blocked by robots |
 | HTML | `<html lang>`, `<title>`, viewport, meta description, heading hierarchy |

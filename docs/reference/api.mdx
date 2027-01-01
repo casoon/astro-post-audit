@@ -119,6 +119,7 @@ rules: {
     check_mixed_content: true,          // Warn on http:// in internal links
     max_url_depth: undefined,           // Warn when URL nesting depth exceeds this (e.g. 3)
     ignore: [],                         // URL globs for anchors and broken assets, e.g. ['/preview/**']
+    follow_redirects_file: true,        // Follow a _redirects file in the output (Cloudflare, Netlify)
     known_routes: [],                   // Glob patterns for known SSR/dynamic routes (e.g. ['/dashboard/'])
                                          // excluded from links/broken and sitemap/entry-not-in-dist
   },
@@ -401,6 +402,22 @@ anchor and asset existence checks. Other audits on the referring page still run.
 The link checks follow exact, static paths in Astro's `redirects` configuration.
 Both string destinations and objects with a `destination` are supported.
 The redirect pages Astro writes for them are checked for their target only, not as content pages.
+
+They also follow a `_redirects` file in the build output, as Cloudflare and Netlify read it:
+the first matching rule wins, `*` with `:splat` and `:placeholders` work, and a missing final
+target is reported as `links/broken`. Set `rules.links.follow_redirects_file: false` to turn
+this off. The build does not tell which host serves the site, so some rules are read cautiously:
+
+- An existing page, file or route in `known_routes` goes before a rule, unless the rule is
+  forced (`301!`). Cloudflare redirects in that case too; such a rule is not checked.
+- A trailing slash in the link or the rule does not matter.
+- Status `200` serves the target in place, so no further rule applies to it. Status `404` is
+  not a redirect.
+- A catch-all to a single page, such as `/* /index.html 200`, is not followed. It would hide
+  every broken link.
+- Rules with query parameters or conditions (`Country=de`) and rules for another domain are skipped.
+- Targets under `/.netlify/` and `/cdn-cgi/` are services of the host and are not checked.
+
 External destinations require `rules.external_links.enabled` for HTTP verification.
 Set `check_images: true` in that module to include external image sources.
 Anchors and images share domain filters, concurrency limits and one HTTP result

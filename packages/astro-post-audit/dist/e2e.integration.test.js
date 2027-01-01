@@ -74,6 +74,18 @@ describe("postAudit e2e", () => {
             }
         });
     }
+    it("follows a _redirects file from public/", () => {
+        const root = mkdtempSync(join(tmpdir(), "astro-post-audit-redirects-file-"));
+        writeProject(root, page("Home", "/", '<a href="/old">Moved page</a><a href="/lost">Lost page</a>'), "{ reports: { json: 'report.json' } }");
+        writeFileSync(join(root, "src", "pages", "new.astro"), page("New", "/new/", '<a href="/">Home page</a>'));
+        mkdirSync(join(root, "public"), { recursive: true });
+        writeFileSync(join(root, "public", "_redirects"), "/old /new/ 301\n/lost /gone/ 301\n");
+        const result = runAstroBuild(root);
+        const report = JSON.parse(readFileSync(join(root, "report.json"), "utf-8"));
+        const broken = report.findings.filter((f) => f.rule_id === "links/broken");
+        assert.equal(broken.length, 1, result.output);
+        assert.match(broken[0].message, /'\/gone\/'/);
+    });
     it("finds a transition:name used twice", () => {
         const root = mkdtempSync(join(tmpdir(), "astro-post-audit-transitions-"));
         writeProject(root, page("Home", "/", '<p transition:name="hero">One</p><p transition:name="hero">Two</p><p transition:name="other">Three</p>'), "{ rules: { view_transitions: { enabled: true } }, reports: { json: 'report.json' } }");

@@ -226,6 +226,8 @@ pub struct LinksConfig {
     /// from the `links/broken` and `sitemap/entry-not-in-dist` checks.
     pub known_routes: Vec<String>,
     pub ignore: Vec<String>,
+    /// Follow the rules of a `_redirects` file in dist (Cloudflare, Netlify). @default true
+    pub follow_redirects_file: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -965,6 +967,7 @@ impl Default for LinksConfig {
             max_url_depth: None,
             known_routes: Vec::new(),
             ignore: Vec::new(),
+            follow_redirects_file: true,
         }
     }
 }
